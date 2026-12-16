@@ -1,0 +1,9 @@
+# Protected work. Triage is the whole workflow: refuse, do not plan, do not build.
+name: protected-refusal
+limits:
+  questions: 0
+  rejects: 0
+steps:
+  triage:
+    uses: triage
+    label: factory:needs-human

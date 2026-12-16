@@ -1,0 +1,23 @@
+{
+  "name": "software-factory",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A runnable software factory: triage, plan, build, verify, and delivery with real checks.",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "factory": "./bin/factory"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test --test-concurrency=1 test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "factory": "node --experimental-strip-types src/cli.ts",
+    "demo": "node --experimental-strip-types src/cli.ts demo"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}

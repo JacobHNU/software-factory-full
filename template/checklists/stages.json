@@ -1,0 +1,7 @@
+{
+  "triage": ["issue_reproducible", "scope_known", "protected_paths_checked"],
+  "plan": ["acceptance_criteria_written", "risk_assigned", "approval_recorded", "critic_accepted"],
+  "build": ["diff_in_scope", "tests_updated_or_justified"],
+  "verify": ["gates_green", "acceptance_proven", "impl_withdrawn_once"],
+  "pr": ["evidence_section_filled", "human_checklist_listed", "auto_merge_off"]
+}

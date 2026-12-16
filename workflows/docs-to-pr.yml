@@ -1,0 +1,23 @@
+# Docs path. No separate verify stage: the repo gates and a doc check are the proof.
+# A red gate returns to build. It does not open a pull request.
+name: docs-to-pr
+limits:
+  questions: 2
+  rejects: 1
+steps:
+  triage:
+    uses: triage
+    label: factory:triaging
+    next: plan
+  plan:
+    uses: plan
+    label: factory:planning
+    next: build
+  build:
+    uses: build
+    label: factory:building
+    next: pr
+  pr:
+    uses: pr
+    label: factory:in-review
+    revise: build

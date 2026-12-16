@@ -1,0 +1,29 @@
+# Bug path. Plan stays in the chain so risk approval is a real gate.
+# The public sample's bug-to-pr skips plan; this factory keeps it because
+# low-risk auto-approval and high-risk human approval both happen there.
+name: bug-to-pr
+limits:
+  questions: 2
+  rejects: 2
+steps:
+  triage:
+    uses: triage
+    label: factory:triaging
+    next: plan
+  plan:
+    uses: plan
+    label: factory:planning
+    next: build
+  build:
+    uses: build
+    label: factory:building
+    next: verify
+  verify:
+    uses: verify
+    label: factory:verifying
+    next: pr
+    reject: build
+  pr:
+    uses: pr
+    label: factory:in-review
+    revise: build

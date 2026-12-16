@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Operator entry. Node 22 runs the TypeScript directly. Bun is added for the demo app.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="${HOME}/.bun/bin:${PATH}"
+exec node --experimental-strip-types "$ROOT/src/cli.ts" "$@"
