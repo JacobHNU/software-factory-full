@@ -5,4 +5,5 @@ dist/
 *.sqlite-wal
 .DS_Store
 .factory-runner/
+.factory-ui/
 examples/splitbill/node_modules/

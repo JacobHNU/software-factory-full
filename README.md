@@ -68,6 +68,36 @@ npm run typecheck
 
 `approve` 只在计划清单齐了之后把工单放进 `build`，不会自动继续跑。接着再执行 `factory run`。`retry` 不能从 `refused` 起步。
 
+## 在浏览器里操作
+
+```bash
+./bin/factory ui
+```
+
+不传 `--repo` 时，界面会在仓库旁的 `.factory-ui/splitbill` 准备一份 splitbill 副本：复制示例、做基线提交、`init`、`import`，并在有 bun 时安装依赖。浏览器打开打印出来的地址（默认 `http://127.0.0.1:4173/`）就能点。已有的演示工作区会沿用，工单进度还在。
+
+指定自己的副本、端口或监听地址：
+
+```bash
+./bin/factory ui --repo /path/to/splitbill --port 4173 --host 127.0.0.1
+npm run ui -- --repo /path/to/splitbill
+```
+
+界面里可以：
+
+- 看十二列工单看板。点开一张工单，看状态流转、阶段清单、计划与批评、验证命令和退出码、拒绝次数、worktree、端口、交付报告和运行笔记
+- 对当前工单执行 `ready`、`run`、`approve`、`revise`、`retry`、`cancel`。当前状态用不了的按钮会说明原因
+- 点「请求合并」。工厂仍然不合并，界面展示 `requestMerge` 返回的 `merged: false` 和原因
+- 看章程、风险档和受保护路径。在路径守卫面板里试 `sed -i`、重定向、`git push --force`。调用的是同一套 `evaluateGuard`，命令不会被执行
+- 看阶段技能和领域技能，以及这张工单按路径命中了哪一份
+- 看工作流、git worktree、`ports.json` 和并发池
+- 看阶段清单、批评者与验证者的结果、门禁退出码、撤回证明和保留测试。自报的 `claimedGreen` 不参与判定
+- 读交付报告，机器已验证和仍需人看是分开的
+- 看例程和教训。可以填模拟时间，触发 `routines tick`
+- 一键把演示工单 03、02、05、06 跑一遍。已经不在收件箱的工单不会被重置
+
+`merge` 没有旁路。自动合并在类型和运行器里都是 `false`。
+
 到期例程是真的时钟判断，不是注释：
 
 ```bash
