@@ -13,6 +13,8 @@ import { holdoutDir } from "./holdout.ts";
 import { tickRoutines } from "./scheduler.ts";
 import { listTickets, loadTicket } from "./store.ts";
 import type { GateSpec } from "./types.ts";
+import { startUiServer } from "./ui/server.ts";
+import { prepareDemoWorkspace } from "./ui/workspace.ts";
 
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -46,6 +48,7 @@ function help(): void {
   factory merge --repo <app> <id>
   factory guard          # 从 stdin 读工具 JSON，退出码 2 表示拦住
   factory demo
+  factory ui [--repo <app>] [--port 4173] [--host 127.0.0.1]
 
 没有模型密钥时，流水线使用内置的确定性智能体，并真正执行门禁命令。
 打开 GitHub PR 需要 gh 登录，本程序默认不调用 gh，也不自动合并。`);
@@ -55,7 +58,7 @@ function positional(args: string[]): string[] {
   const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--repo" || arg === "--html" || arg === "--now" || arg === "--gates") {
+    if (arg === "--repo" || arg === "--html" || arg === "--now" || arg === "--gates" || arg === "--port" || arg === "--host") {
       i++;
       continue;
     }
@@ -66,6 +69,34 @@ function positional(args: string[]): string[] {
 }
 
 const [command, ...args] = process.argv.slice(2);
+
+async function runUi(uiArgs: string[]): Promise<void> {
+  const host = option(uiArgs, "--host") ?? "127.0.0.1";
+  const portText = option(uiArgs, "--port") ?? "4173";
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`bad port ${portText}`);
+  const given = option(uiArgs, "--repo");
+  let repo: string;
+  let managedDemo = false;
+  if (given) {
+    repo = path.resolve(given);
+    if (!fs.existsSync(repo)) throw new Error(`repo does not exist: ${repo}`);
+  } else {
+    console.log("未指定 --repo，正在准备 splitbill 演示工作区…");
+    const prepared = prepareDemoWorkspace();
+    repo = prepared.repo;
+    managedDemo = true;
+    console.log(prepared.fresh ? `已复制演示仓库到 ${repo}` : `沿用已有演示工作区 ${repo}`);
+    console.log(`工单：${prepared.imported.join(" ") || "(无)"}`);
+    console.log(prepared.install.detail);
+  }
+  const ui = await startUiServer({ repo, host, port, managedDemo });
+  const browse = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+  console.log(`软件工厂界面  http://${browse}:${ui.port}/`);
+  if (browse !== host) console.log(`监听 ${host}:${ui.port}`);
+  console.log(`工作区  ${repo}`);
+  console.log("按 Ctrl+C 停止。工厂不会自动合并。");
+}
 
 try {
   if (!command || command === "help" || command === "--help") {
@@ -138,6 +169,8 @@ try {
     }
   } else if (command === "demo") {
     console.log(runDemo(option(args, "--repo")));
+  } else if (command === "ui") {
+    await runUi(args);
   } else {
     throw new Error(`unknown command ${command}`);
   }

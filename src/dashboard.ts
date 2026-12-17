@@ -1,6 +1,6 @@
 import type { Ticket } from "./types.ts";
 
-const COLUMNS = ["inbox", "ready", "triage", "plan", "awaiting-approval", "build", "verify", "pr", "needs-human", "refused", "cancelled", "done"] as const;
+export const STATUS_COLUMNS = ["inbox", "ready", "triage", "plan", "awaiting-approval", "build", "verify", "pr", "needs-human", "refused", "cancelled", "done"] as const;
 
 function cell(ticket: Ticket): string {
   return `${ticket.id} ${ticket.title} [${ticket.stageLabel ?? ticket.state}] risk=${ticket.risk ?? "-"}`;
@@ -14,7 +14,7 @@ export function renderStatus(tickets: readonly Ticket[], pause: string | null): 
   if (!inbox.length) lines.push("(empty)");
   for (const ticket of inbox) lines.push(`- ${cell(ticket)}`);
   lines.push("");
-  for (const column of COLUMNS) {
+  for (const column of STATUS_COLUMNS) {
     const rows = tickets.filter((ticket) => ticket.state === column);
     lines.push(`## ${column} (${rows.length})`);
     for (const ticket of rows) lines.push(`- ${cell(ticket)}`);
@@ -28,7 +28,7 @@ function escapeHtml(value: string): string {
 }
 
 export function renderHtml(tickets: readonly Ticket[], pause: string | null): string {
-  const columns = COLUMNS.map((column) => {
+  const columns = STATUS_COLUMNS.map((column) => {
     const rows = tickets.filter((ticket) => ticket.state === column);
     const items = rows.map((ticket) => `<li><strong>${escapeHtml(ticket.id)}</strong> ${escapeHtml(ticket.title)}<br><small>${escapeHtml(ticket.stageLabel ?? "")} risk=${escapeHtml(ticket.risk ?? "-")}</small></li>`).join("");
     return `<section><h2>${escapeHtml(column)} <span>${rows.length}</span></h2><ul>${items || "<li class='empty'>—</li>"}</ul></section>`;

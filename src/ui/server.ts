@@ -1,0 +1,253 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { loadRunner, runnerPath } from "../config.ts";
+import { initRepo } from "../init.ts";
+import { importIssues } from "../issues.ts";
+import { packageRoot } from "../root.ts";
+import { tickRoutines } from "../scheduler.ts";
+import { performAction, probeGuard } from "./actions.ts";
+import { buildSnapshot, readSkill } from "./snapshot.ts";
+import { canResetDemo, ensureBunOnPath, resetDemoWorkspace, runScriptedDemo } from "./workspace.ts";
+
+export interface UiServerOptions {
+  repo: string;
+  host?: string;
+  port?: number;
+  managedDemo?: boolean;
+}
+
+export interface UiServer {
+  host: string;
+  port: number;
+  repo: string;
+  close(): Promise<void>;
+}
+
+const STATIC: Record<string, string> = {
+  "/": "index.html",
+  "/index.html": "index.html",
+  "/styles.css": "styles.css",
+  "/app.js": "app.js",
+};
+
+const STATIC_TYPE: Record<string, string> = {
+  "index.html": "text/html; charset=utf-8",
+  "styles.css": "text/css; charset=utf-8",
+  "app.js": "text/javascript; charset=utf-8",
+};
+
+function send(res: http.ServerResponse, status: number, body: unknown, contentType = "application/json; charset=utf-8"): void {
+  const payload = Buffer.isBuffer(body)
+    ? body
+    : Buffer.from(contentType.startsWith("application/json") ? JSON.stringify(body) : String(body));
+  res.writeHead(status, {
+    "content-type": contentType,
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  res.end(payload);
+}
+
+function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 1_000_000) {
+        reject(new Error("请求体过大"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8").trim();
+      if (!text) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          reject(new Error("请求体必须是 JSON 对象"));
+          return;
+        }
+        resolve(parsed as Record<string, unknown>);
+      } catch {
+        reject(new Error("请求体不是合法 JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function stringField(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function snapshotBody(repo: string, managedDemo: boolean, extra: object, status = 200): { status: number; body: unknown } {
+  return { status, body: { ...extra, snapshot: buildSnapshot(repo, { managedDemo }) } };
+}
+
+function initMessage(repo: string): string {
+  const existed = fs.existsSync(runnerPath(repo));
+  const charterExisted = fs.existsSync(path.join(repo, ".factory", "charter.md"));
+  initRepo(repo);
+  const config = loadRunner(repo);
+  const gates = config.gates.map((gate) => gate.name).join("、") || "(无)";
+  if (existed) return `运行器已在，未覆盖 runner.json。门禁：${gates}。`;
+  return `已初始化。门禁：${gates}。${charterExisted ? "章程原文件保留。" : "已从模板写入章程。"}`;
+}
+
+async function route(repo: string, managedDemo: boolean, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  const pathname = decodeURIComponent(url.pathname);
+  const method = req.method ?? "GET";
+
+  const file = STATIC[pathname];
+  if (method === "GET" && file) {
+    const abs = path.join(packageRoot(), "ui", file);
+    send(res, 200, fs.readFileSync(abs), STATIC_TYPE[file]);
+    return;
+  }
+
+  if (method === "GET" && pathname === "/api/health") {
+    send(res, 200, { ok: true, repo, managedDemo });
+    return;
+  }
+  if (method === "GET" && pathname === "/api/snapshot") {
+    send(res, 200, buildSnapshot(repo, { managedDemo }));
+    return;
+  }
+
+  const skill = pathname.match(/^\/api\/skills\/([^/]+)$/);
+  if (method === "GET" && skill) {
+    const source = url.searchParams.get("source") === "repo" ? "repo" : "factory";
+    const found = readSkill(repo, skill[1] ?? "", source);
+    if (!found) {
+      send(res, 404, { ok: false, error: "没有这份技能，或名称不合法。" });
+      return;
+    }
+    send(res, 200, { ok: true, ...found });
+    return;
+  }
+
+  if (method !== "POST") {
+    send(res, 404, { ok: false, error: "没有这个地址。" });
+    return;
+  }
+
+  const body = await readBody(req);
+
+  if (pathname === "/api/workspace/init") {
+    const message = initMessage(repo);
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/workspace/import") {
+    const ids = importIssues(repo);
+    const message = ids.length ? `已导入：${ids.join("、")}。已存在的工单不会覆盖。` : "没有找到 .factory/issues/*.md。";
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, ids });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/workspace/demo") {
+    const demo = runScriptedDemo(repo);
+    const lines = demo.steps.map((step) => step.error ? `${step.id}：${step.error}` : `${step.id}：${step.state ?? "未知"}`);
+    const merge = demo.merge ? `合并检查返回 merged: false。` : "没有对 03 做合并检查。";
+    const message = ["演示已跑完。已经不在收件箱的工单不会被重置。", ...lines, merge].join("\n");
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, demo });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/workspace/reset") {
+    if (!canResetDemo(repo, managedDemo)) {
+      send(res, 400, { ok: false, error: "当前工作区不是界面托管的演示副本，不会删除。" });
+      return;
+    }
+    const prepared = resetDemoWorkspace();
+    const message = `已重新准备演示工作区，导入 ${prepared.imported.join("、") || "（无）"}。${prepared.install.detail}`;
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, prepared: { fresh: prepared.fresh, imported: prepared.imported, install: prepared.install } });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/guard") {
+    const probe = probeGuard(repo, {
+      tool: stringField(body, "tool"),
+      command: stringField(body, "command"),
+      path: stringField(body, "path"),
+    });
+    send(res, 200, probe);
+    return;
+  }
+  if (pathname === "/api/routines/tick") {
+    const nowText = stringField(body, "now");
+    const now = nowText ? new Date(nowText) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      send(res, 400, { ok: false, error: "模拟时间不是合法的 ISO 时间。" });
+      return;
+    }
+    const result = tickRoutines(repo, now);
+    const message = result.ran.length
+      ? `本次触发：${result.ran.join("、")}。领取了 ${result.started.join("、") || "（无）"}。`
+      : "没有例程到期，队列没有动。";
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, result, now: now.toISOString() });
+    send(res, packed.status, packed.body);
+    return;
+  }
+
+  const action = pathname.match(/^\/api\/tickets\/([^/]+)\/actions$/);
+  if (action) {
+    const command = stringField(body, "command");
+    if (!command) {
+      send(res, 400, { ok: false, error: "缺少 command。" });
+      return;
+    }
+    const outcome = performAction(repo, action[1] ?? "", command);
+    const packed = snapshotBody(repo, managedDemo, outcome, outcome.ok ? 200 : 400);
+    send(res, packed.status, packed.body);
+    return;
+  }
+
+  send(res, 404, { ok: false, error: "没有这个地址。" });
+}
+
+export function startUiServer(options: UiServerOptions): Promise<UiServer> {
+  ensureBunOnPath();
+  const host = options.host ?? "127.0.0.1";
+  const port = options.port ?? 4173;
+  const repo = path.resolve(options.repo);
+  const managedDemo = Boolean(options.managedDemo);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return Promise.reject(new Error(`bad port ${port}`));
+
+  const server = http.createServer((req, res) => {
+    route(repo, managedDemo, req, res).catch((error: unknown) => {
+      if (res.headersSent) return;
+      const message = error instanceof Error ? error.message : String(error);
+      send(res, 400, { ok: false, error: message });
+    });
+  });
+  server.requestTimeout = 0;
+
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error): void => reject(error);
+    server.once("error", onError);
+    server.listen(port, host, () => {
+      server.off("error", onError);
+      const address = server.address();
+      const actual = typeof address === "object" && address ? address.port : port;
+      resolve({
+        host,
+        port: actual,
+        repo,
+        close: () => new Promise((done, fail) => {
+          server.close((error) => error ? fail(error) : done());
+        }),
+      });
+    });
+  });
+}
