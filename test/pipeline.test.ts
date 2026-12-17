@@ -60,6 +60,10 @@ describe("pipeline", { concurrency: false }, () => {
       assert.match(fs.readFileSync(done.reportPath!, "utf8"), /autoMerge: false/);
       assert.match(fs.readFileSync(done.reportPath!, "utf8"), /机器已验证/);
       assert.match(fs.readFileSync(done.reportPath!, "utf8"), /仍需人看/);
+      assert.match(fs.readFileSync(done.reportPath!, "utf8"), /AI 代码评审/);
+      assert.equal(done.ai?.review?.mode, "offline");
+      assert.equal(done.autoMerge, false);
+      assert.equal(fs.existsSync(path.join(first.repo, ".factory-runner", "artifacts", "flaky.json")), true);
       assert.deepEqual(requestMerge(first.repo, "flaky"), { merged: false, reason: "auto-merge is off; a human merges" });
 
       const second = flakyRepo(3);
@@ -69,6 +73,9 @@ describe("pipeline", { concurrency: false }, () => {
       assert.equal(parked.state, "needs-human", parked.notes.join("\n"));
       assert.equal(parked.verifyRejects, 3);
       assert.equal(parked.reportPath, null);
+      assert.equal(parked.autoMerge, false);
+      assert.match(parked.ai?.diagnosis?.diagnosis ?? "", /退出码/);
+      assert.match(parked.ai?.diagnosis?.summary ?? "", /still failing|退出码/);
     } finally {
       delete process.env.FACTORY_FAIL_FILE;
     }

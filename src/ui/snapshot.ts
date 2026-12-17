@@ -16,6 +16,7 @@ import { readJson } from "../util.ts";
 import { parseWorkflow } from "../workflows.ts";
 import { commandOffers, type CommandOffer } from "./availability.ts";
 import { STATE_LABEL } from "./labels.ts";
+import { buildPlatform, type PlatformView } from "./platform.ts";
 
 export interface SkillMeta {
   name: string;
@@ -73,6 +74,7 @@ export interface UiSnapshot {
   routines: { name: string; everySeconds: number; action: string; lastRun: string | null }[];
   lessons: { markdown: string; headings: string[] };
   health: { bun: boolean; nodeModules: boolean; hasIssues: boolean };
+  platform: PlatformView;
 }
 
 type BoardCoversStates = Exclude<TicketState, (typeof STATUS_COLUMNS)[number]> extends never ? true : false;
@@ -295,6 +297,7 @@ export function buildSnapshot(repo: string, options: { managedDemo?: boolean } =
       lastRun: routineState[routine.name] ?? null,
     })),
     lessons: { markdown: lessons, headings: lessonHeadings(lessons) },
+    platform: buildPlatform(resolved),
     health: {
       bun: bunOnPath(),
       nodeModules: fs.existsSync(path.join(resolved, "node_modules")),

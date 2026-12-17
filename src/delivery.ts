@@ -10,6 +10,19 @@ export function renderReport(ticket: Ticket): string {
     ? ticket.verified.map((item) => `- \`${item.command}\` → exit ${item.exitCode}${item.ok ? "" : " (failed)"} (${item.kind}:${item.name})`)
     : ["- (no commands recorded)"];
   const human = ticket.plan?.humanChecks?.length ? ticket.plan.humanChecks : ["Diff matches the plan's file list.", "Product judgment the gates do not cover."];
+  const review = ticket.ai?.review;
+  const advisory = review
+    ? [
+        "",
+        "### AI 代码评审（辅助，不参与门禁）",
+        `- mode: ${review.mode} · model: ${review.model}`,
+        `- ${review.summary}`,
+        ...review.reviewComments.map((line) => `- ${line}`),
+        ...review.regressions.map((line) => `- 回归：${line}`),
+        `- 回滚建议：${review.rollbackAdvice}`,
+        "以上是建议。通过与否只看上面的退出码。这里不合并。",
+      ]
+    : [];
   const withdrawal = ticket.withdrawal
     ? [`- withdrawal: performed=${ticket.withdrawal.performed} failedWhenWithdrawn=${ticket.withdrawal.failedWhenWithdrawn} (${ticket.withdrawal.detail})`]
     : [];
@@ -32,6 +45,7 @@ export function renderReport(ticket: Ticket): string {
     "## What a human still needs to check",
     "## 仍需人看",
     ...human.map((line) => `- ${line}`),
+    ...advisory,
     "",
     "## Merge",
     "autoMerge: false",

@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { adviseTicket } from "./aiops.ts";
+import { recordBuildArtifact } from "./artifacts.ts";
 import { clearStage, leaveStage, loadChecklist, markItem } from "./checklist.ts";
 import { classifyChange, decideApproval } from "./charter.ts";
 import { clearPause, writePause } from "./commands.ts";
@@ -15,7 +17,7 @@ import { RunPool } from "./pool.ts";
 import { holdoutDir, touchesMoney, writeMoneyHoldout } from "./holdout.ts";
 import { loadTicket, listTickets, saveTicket } from "./store.ts";
 import { spawnAgent } from "./spawn.ts";
-import type { AgentRequest, AgentResponse, Ticket, TicketState } from "./types.ts";
+import type { AgentRequest, AgentResponse, AiAdvice, Ticket, TicketState } from "./types.ts";
 import { FactoryError, stamp } from "./util.ts";
 import { ensureWorktree, porcelain } from "./worktree.ts";
 import { loadWorkflow, type Workflow } from "./workflows.ts";
@@ -34,6 +36,15 @@ const RELEASE: ReadonlySet<TicketState> = new Set([
 
 function note(ticket: Ticket, text: string): void {
   ticket.notes.push(text);
+}
+
+function withAdvice(repo: string, ticket: Ticket, role: AiAdvice["role"]): Ticket {
+  try {
+    adviseTicket(repo, ticket, role);
+  } catch (error) {
+    note(ticket, `ai ${role} unavailable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return ticket;
 }
 
 function agentRequest(role: AgentRequest["role"], repo: string, ticket: Ticket, config: RunnerConfig, workflowHoldout: string | null): AgentRequest {
@@ -114,11 +125,11 @@ function triage(repo: string, config: RunnerConfig, ticket: Ticket, entry?: stri
     note(ticket, `refused at triage: ${classification.reason}`);
     stamp(ticket, "refuse");
     appendLesson(repo, ticket);
-    return ticket;
+    return withAdvice(repo, ticket, "triage");
   }
 
   const missing = ["issue_reproducible", "scope_known", "protected_paths_checked"].filter((item) => !(ticket.checklist.triage ?? []).includes(item));
-  if (missing.length) return park(repo, ticket, `triage checklist incomplete: ${missing.join(", ")}`);
+  if (missing.length) return withAdvice(repo, park(repo, ticket, `triage checklist incomplete: ${missing.join(", ")}`), "triage");
 
   const workflow = selectWorkflow(ticket, config, classification.approval);
   ticket.workflow = workflow.name;
@@ -128,7 +139,7 @@ function triage(repo: string, config: RunnerConfig, ticket: Ticket, entry?: stri
   ticket.stageLabel = workflow.steps.plan?.label ?? "factory:planning";
   note(ticket, `classified: ${classification.tier} (${classification.reason})`);
   stamp(ticket, "triage");
-  return ticket;
+  return withAdvice(repo, ticket, "triage");
 }
 
 function plan(repo: string, config: RunnerConfig, ticket: Ticket, entry?: string): Ticket {
@@ -137,7 +148,7 @@ function plan(repo: string, config: RunnerConfig, ticket: Ticket, entry?: string
   clearStage(ticket, "plan");
   const planned = spawnAgent(agentRequest("plan", repo, ticket, config, null), entry);
   rememberRun(ticket, "plan", planned);
-  if (!planned.plan) return park(repo, ticket, "planner returned no plan");
+  if (!planned.plan) return withAdvice(repo, park(repo, ticket, "planner returned no plan"), "plan");
   ticket.plan = planned.plan;
   if (planned.plan.confidence === "low") ticket.lowConfidence = true;
   ticket.confidence = ticket.lowConfidence || planned.plan.confidence === "low" ? "low" : "high";
@@ -147,10 +158,10 @@ function plan(repo: string, config: RunnerConfig, ticket: Ticket, entry?: string
   if (!criticized.ok) {
     ticket.criticRejects += 1;
     note(ticket, `plan critic: ${(criticized.problems ?? criticized.notes).join("; ")}`);
-    if (ticket.criticRejects > workflow.questions) return park(repo, ticket, "plan critic reject limit reached");
+    if (ticket.criticRejects > workflow.questions) return withAdvice(repo, park(repo, ticket, "plan critic reject limit reached"), "plan");
     ticket.state = "plan";
     stamp(ticket, "critic-reject");
-    return ticket;
+    return withAdvice(repo, ticket, "plan");
   }
   markItem(ticket, "plan", "critic_accepted", def);
   if (ticket.plan.acceptance.length) markItem(ticket, "plan", "acceptance_criteria_written", def);
@@ -171,7 +182,7 @@ function plan(repo: string, config: RunnerConfig, ticket: Ticket, entry?: string
     note(ticket, `refused after plan: ${classification.reason}`);
     stamp(ticket, "refuse");
     appendLesson(repo, ticket);
-    return ticket;
+    return withAdvice(repo, ticket, "plan");
   }
   ticket.risk = classification.tier === "refused" ? ticket.risk : classification.tier;
   const approval = decideApproval(classification, ticket.confidence ?? "high", config.autoApproveLowRisk);
@@ -181,19 +192,19 @@ function plan(repo: string, config: RunnerConfig, ticket: Ticket, entry?: string
     try {
       leaveStage(ticket, "plan", def);
     } catch (error) {
-      return park(repo, ticket, error instanceof Error ? error.message : String(error));
+      return withAdvice(repo, park(repo, ticket, error instanceof Error ? error.message : String(error)), "plan");
     }
     ticket.state = "build";
     ticket.stageLabel = workflow.steps.build?.label ?? "factory:building";
     note(ticket, `auto-approved: ${classification.reason}`);
     stamp(ticket, "auto-approve");
-    return ticket;
+    return withAdvice(repo, ticket, "plan");
   }
   ticket.state = "awaiting-approval";
   ticket.stageLabel = "factory:awaiting-approval";
   note(ticket, `awaiting human approval: ${classification.reason}`);
   stamp(ticket, "needs-approve");
-  return ticket;
+  return withAdvice(repo, ticket, "plan");
 }
 
 function applyWrites(repo: string, ticket: Ticket, response: AgentResponse): string | null {
@@ -248,11 +259,11 @@ function prove(repo: string, config: RunnerConfig, ticket: Ticket, workflow: Wor
     ticket.verifyRejects += 1;
     clearStage(ticket, "verify");
     note(ticket, `verify reject #${ticket.verifyRejects}; builder claimedGreen=${ticket.claimedGreen}; decision uses exit codes`);
-    if (ticket.verifyRejects > workflow.rejects) return park(repo, ticket, "verify reject limit reached");
+    if (ticket.verifyRejects > workflow.rejects) return withAdvice(repo, park(repo, ticket, "verify reject limit reached"), "diagnosis");
     ticket.state = "build";
     ticket.stageLabel = workflow.steps.build?.label ?? "factory:building";
     stamp(ticket, "verify-reject");
-    return ticket;
+    return withAdvice(repo, ticket, "diagnosis");
   }
   if (workflow.order.includes("verify")) {
     markItem(ticket, "verify", "gates_green", def);
@@ -283,6 +294,12 @@ function deliver(repo: string, ticket: Ticket, workflow: Workflow, def: ReturnTy
   }
   ticket.state = "pr";
   ticket.stageLabel = workflow.steps.pr?.label ?? "factory:in-review";
+  try {
+    recordBuildArtifact(repo, ticket);
+  } catch (error) {
+    note(ticket, `artifact failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  withAdvice(repo, ticket, "review");
   writeReport(repo, ticket);
   stamp(ticket, "deliver");
   appendLesson(repo, ticket);

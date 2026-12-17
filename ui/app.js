@@ -1,9 +1,26 @@
-const VIEWS = [
-  ["pipelines", "流水线"],
-  ["gates", "门禁与安全"],
-  ["runners", "运行环境"],
-  ["schedules", "调度与记忆"],
-  ["config", "项目配置"],
+const NAV = [
+  ["交付", [
+    ["pipelines", "流水线"],
+    ["delivery", "发布与环境"],
+    ["aiops", "可观测与 AIOps"],
+  ]],
+  ["控制", [
+    ["gates", "门禁与安全"],
+    ["runners", "运行环境"],
+  ]],
+  ["记忆", [
+    ["schedules", "调度与记忆"],
+    ["config", "项目配置"],
+    ["models", "模型与配置"],
+  ]],
+];
+
+const FAULTS = [
+  ["cents-precision", "分钱精度异常"],
+  ["csv-format", "CSV 格式错误"],
+  ["http-500", "HTTP 500 飙升"],
+  ["memory", "内存告警"],
+  ["timeout", "探活超时"],
 ];
 
 const PIPELINE_STAGES = [
@@ -95,6 +112,15 @@ const state = {
   skill: null,
   demo: null,
   lastAction: null,
+  llmForm: null,
+  approver: "",
+  releaseTicket: "",
+  faultKind: "cents-precision",
+  faultEnv: "staging",
+  analysis: null,
+  postmortem: null,
+  postmortemKind: "alert",
+  postmortemId: "",
 };
 
 function escapeHtml(value) {
@@ -303,8 +329,33 @@ async function refresh() {
   const data = await api("/api/snapshot");
   if (data.error && !data.repo) throw new Error(data.error);
   state.snapshot = data;
+  rememberLlmForm(data);
   if (state.selected && !data.tickets.some((ticket) => ticket.id === state.selected)) state.selected = null;
   render();
+}
+
+function rememberLlmForm(snap) {
+  const llm = snap?.platform?.llm;
+  if (!llm || state.llmForm) return;
+  state.llmForm = {
+    enabled: llm.enabled,
+    baseUrl: llm.baseUrl,
+    model: llm.model,
+    temperature: String(llm.temperature),
+    apiKey: "",
+  };
+}
+
+function llmBody(includeKey) {
+  const form = state.llmForm ?? {};
+  const body = {
+    enabled: Boolean(form.enabled),
+    baseUrl: form.baseUrl ?? "",
+    model: form.model ?? "",
+    temperature: Number(form.temperature),
+  };
+  if (includeKey && form.apiKey) body.apiKey = form.apiKey;
+  return body;
 }
 
 async function mutate(path, body) {
@@ -316,6 +367,9 @@ async function mutate(path, body) {
     if (data.demo) state.demo = data.demo;
     if (data.command) state.lastAction = data;
     if (data.result) state.routineResult = data;
+    if (data.analysis) state.analysis = data.analysis;
+    if (data.postmortem) state.postmortem = data.postmortem;
+    rememberLlmForm(state.snapshot);
     setBanner(data.ok ? "ok" : "err", data.message || data.error || "完成");
   } catch (error) {
     setBanner("err", error instanceof Error ? error.message : String(error));
@@ -342,6 +396,7 @@ function headerHtml() {
       </div>
     </div>
     <div class="seal">不自动合并</div>
+    ${snap?.platform?.llm ? `<div class="seal ${snap.platform.llm.mode === "live" ? "mode-live" : "mode-off"}">${escapeHtml(snap.platform.llm.modeLabel)}</div>` : ""}
     <div class="tools">
       <button type="button" class="ghost" data-act="refresh" ${state.busy ? "disabled" : ""}>刷新</button>
       <button type="button" data-act="init" ${state.busy ? "disabled" : ""}>初始化</button>
@@ -451,7 +506,7 @@ function pipelinesHtml(snap) {
   const boardMode = state.layout === "board";
   return `
     <h2>流水线</h2>
-    <p class="lede">面向 AI 代码交付的质量与可靠性流水线。每张工单是一次运行，阶段从分诊走到评审。评审中不是已合并，工厂默认不自动合并。</p>
+    <p class="lede">面向 AI 代码交付的质量与可靠性流水线。模型负责理解、归因和建议；门禁退出码、路径守卫和是否合并仍由确定性程序决定。评审中不是已合并。</p>
     ${kpiHtml(snap)}
     ${pause}${setup}${install}${demo}
     <div class="switch" role="group" aria-label="视图">
@@ -622,6 +677,196 @@ function routinesHtml(snap) {
     </section>`;
 }
 
+function adviceBits(advice, title) {
+  if (!advice) return "";
+  const list = (items) => (items ?? []).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+  const role = advice.role;
+  const parts = [`<p>${escapeHtml(advice.summary)}</p>`];
+  if (role === "triage" || role === "plan") {
+    const extra = advice.impact?.startsWith(advice.summary) ? advice.impact.slice(advice.summary.length).trim() : advice.impact;
+    if (extra && extra !== advice.summary) parts.push(`<p>${escapeHtml(extra)}</p>`);
+    if (advice.riskReason) parts.push(`<p>风险理由：${escapeHtml(advice.riskReason)}</p>`);
+  }
+  if (role === "plan") {
+    const plans = list(advice.changePlan);
+    if (plans) parts.push(`<ul class="clean">${plans}</ul>`);
+  }
+  if (role === "diagnosis") {
+    if (advice.diagnosis) parts.push(`<p>诊断：${escapeHtml(advice.diagnosis)}</p>`);
+    const suggestions = list(advice.suggestions);
+    if (suggestions) parts.push(`<ul class="clean">${suggestions}</ul>`);
+  }
+  if (role === "review") {
+    const comments = list(advice.reviewComments);
+    const regressions = list(advice.regressions);
+    if (comments) parts.push(`<ul class="clean">${comments}</ul>`);
+    if (regressions) parts.push(`<ul class="clean">${regressions}</ul>`);
+    if (advice.rollbackAdvice) parts.push(`<p>回滚建议：${escapeHtml(advice.rollbackAdvice)}</p>`);
+  }
+  if (advice.blocked) parts.push(`<div class="callout warn">章程已拒绝：${escapeHtml(advice.blockReason)} 可执行计划没有被替换。</div>`);
+  const mode = advice.mode === "live" ? `真实 LLM · ${advice.model}` : "离线演示模式";
+  return `<h4>${escapeHtml(title)} · ${escapeHtml(mode)}</h4>${parts.join("")}`;
+}
+
+function artifactHtml(ticket) {
+  const artifact = state.snapshot?.platform?.artifacts?.find((item) => item.ticketId === ticket.id);
+  if (!artifact) return "";
+  const hits = artifact.security.protectedPathHits.map((hit) => `${hit.path}（${hit.pattern}）`).join("、");
+  const deps = artifact.dependencies.map((item) => `${item.name} ${item.from ?? "∅"} → ${item.to ?? "∅"}`).join("、");
+  return `<section class="stage-block">
+    <h3>CI 产物</h3>
+    <p>HEAD <span class="mono">${escapeHtml(artifact.head)}</span> · 分支 ${escapeHtml(artifact.branch ?? "—")} · 安全扫描 ${artifact.security.clean ? "通过" : "未通过"}</p>
+    <p class="note">${escapeHtml(artifact.security.reason)}</p>
+    ${hits ? `<p>受保护路径：${escapeHtml(hits)}</p>` : ""}
+    ${deps ? `<p>依赖变化：${escapeHtml(deps)}</p>` : ""}
+    <pre class="code"><code>${escapeHtml(artifact.diffStat || "(没有 diff)")}</code></pre>
+  </section>`;
+}
+
+function deliveryHtml(snap) {
+  const platform = snap.platform;
+  const reviewable = snap.tickets.filter((ticket) => ticket.state === "pr");
+  if (!state.releaseTicket && reviewable[0]) state.releaseTicket = reviewable[0].id;
+  const options = reviewable.map((ticket) => `<option value="${escapeHtml(ticket.id)}" ${state.releaseTicket === ticket.id ? "selected" : ""}>${escapeHtml(ticket.id)} · ${escapeHtml(ticket.title)}</option>`).join("");
+  const envs = platform.releases.environments.map((env) => {
+    const canRollback = Boolean(env.rollbackReleaseId);
+    return `<article class="panel">
+      <h3>${env.name === "production" ? "生产 production" : "预发 staging"}</h3>
+      <p>活跃 SHA <span class="mono">${escapeHtml(env.sha ? env.sha.slice(0, 12) : "未部署")}</span></p>
+      <p>工单 ${escapeHtml(env.ticketId ?? "—")} · ${env.url ? (env.healthy ? "探活健康" : "探活异常") : "尚未部署"}</p>
+      <p class="note">${escapeHtml(env.url ?? "部署成功后会在本机打开 /health")}</p>
+      <p><button type="button" data-act="rollback" data-env="${escapeHtml(env.name)}" ${canRollback && !state.busy ? "" : "disabled"}>${canRollback ? "回滚到上一个健康版本" : "没有可回滚版本"}</button></p>
+    </article>`;
+  }).join("");
+  const rows = platform.releases.releases.map((release) => {
+    const approve = release.status === "pending-approval"
+      ? `<button type="button" data-act="approve-release" data-id="${escapeHtml(release.id)}" ${state.busy ? "disabled" : ""}>批准</button>`
+      : "";
+    const deploy = release.status === "ready" || release.status === "approved" || release.status === "failed"
+      ? `<button type="button" class="primary" data-act="deploy-release" data-id="${escapeHtml(release.id)}" ${state.busy ? "disabled" : ""}>部署</button>`
+      : "";
+    return `<tr>
+      <td class="mono">${escapeHtml(release.id)}</td>
+      <td>${escapeHtml(release.environment)}</td>
+      <td>${escapeHtml(release.ticketId)}</td>
+      <td class="mono">${escapeHtml(release.sha.slice(0, 8))}</td>
+      <td>${escapeHtml(release.status)}</td>
+      <td>${escapeHtml(release.approvedBy ?? "—")}</td>
+      <td>${release.health ? `${release.health.ok ? "通过" : "失败"} ${release.health.latencyMs}ms` : "—"}</td>
+      <td class="mini">${approve}${deploy}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="8">还没有发布单。先让工单进入评审。</td></tr>`;
+  const audit = platform.releases.audit.map((event) => `<li><span class="mono">${escapeHtml(event.at)}</span> ${escapeHtml(event.action)} ${escapeHtml(event.detail)}</li>`).join("") || "<li>还没有审计记录。</li>";
+  return `<h2>发布与环境</h2>
+    <p class="lede">发布记录的是已验证构建的快照和探活结果。生产必须先由人批准再部署。回滚切换活跃版本。这里不会把分支合并进主分支。</p>
+    <div class="grid-2">${envs}</div>
+    <section class="panel">
+      <h3>从评审中的工单创建发布单</h3>
+      ${reviewable.length ? `<label class="field">工单<select data-field="release-ticket">${options}</select></label>` : `<p class="note">没有评审中的工单。</p>`}
+      <label class="field">生产批准人（只有生产部署需要）<input data-field="approver" value="${escapeHtml(state.approver)}" placeholder="你的名字"></label>
+      <div class="mini">
+        <button type="button" class="primary" data-act="stage-release" ${state.busy || !reviewable.length ? "disabled" : ""}>发布到预发</button>
+        <button type="button" data-act="prod-release" ${state.busy || !reviewable.length ? "disabled" : ""}>提交生产发布</button>
+      </div>
+      <p class="note">预发会创建发布单并立刻部署。生产只创建待批准的发布单。</p>
+    </section>
+    <div class="panel"><table><thead><tr><th>发布单</th><th>环境</th><th>工单</th><th>SHA</th><th>状态</th><th>批准人</th><th>探活</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <section class="panel"><h3>审计</h3><ul class="clean">${audit}</ul></section>`;
+}
+
+function aiopsHtml(snap) {
+  const platform = snap.platform;
+  const metrics = platform.observe.metrics.map((metric) => `<article class="kpi ${metric.healthy ? "" : metric.url ? "stop" : ""}">
+      <b>${metric.healthy ? "健康" : metric.url ? "异常" : "未部署"}</b>
+      <span>${escapeHtml(metric.environment)} · ${escapeHtml(metric.sha ? metric.sha.slice(0, 8) : "无 SHA")}</span>
+      <span>延迟 ${metric.latencyMs ?? "—"} ms · 日志错误率 ${Math.round(metric.errorRate * 100)}% · 打开告警 ${metric.openAlerts}</span>
+    </article>`).join("");
+  const logs = platform.observe.logs.map((log) => `<tr><td class="mono">${escapeHtml(log.at)}</td><td>${escapeHtml(log.environment)}</td><td>${escapeHtml(log.level)}</td><td>${escapeHtml(log.message)}</td></tr>`).join("") || `<tr><td colspan="4">还没有运行日志。</td></tr>`;
+  const alerts = platform.observe.alerts.map((alert) => `<article class="queue-item">
+      <div>
+        <span class="run-id">${escapeHtml(alert.environment)} · ${escapeHtml(alert.severity)}</span>
+        <h3>${escapeHtml(alert.title)}</h3>
+        <p class="note">${escapeHtml(alert.detail)}</p>
+      </div>
+      <div class="mini"><button type="button" data-act="analyze-alert" data-id="${escapeHtml(alert.id)}" ${state.busy ? "disabled" : ""}>根因分析</button></div>
+    </article>`).join("") || `<p class="note">没有告警。可以注入一场演练。</p>`;
+  const analysis = state.analysis ? `<section class="panel">
+      <h3>根因分析 · ${escapeHtml(state.analysis.mode === "live" ? state.analysis.model : "离线演示模式")}</h3>
+      <p>${escapeHtml(state.analysis.rootCause || state.analysis.summary)}</p>
+      <p>置信度 ${escapeHtml(state.analysis.confidence)} · 影响 ${escapeHtml(state.analysis.impact)}</p>
+      <ul class="clean">${(state.analysis.actions ?? []).map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+      <p class="note">${escapeHtml((state.analysis.evidence ?? []).join("；"))}</p>
+      <p class="note">${escapeHtml((state.analysis.constraints ?? []).join("；"))}</p>
+      <p><button type="button" class="primary" data-act="ticket-from-analysis" data-id="${escapeHtml(state.analysis.id)}" ${state.busy ? "disabled" : ""}>一键生成修复工单</button></p>
+    </section>` : "";
+  const postmortem = state.postmortem ? `<section class="panel">
+      <h3>${escapeHtml(state.postmortem.title)}</h3>
+      <p>${escapeHtml(state.postmortem.cause)}</p>
+      <p>防范：${escapeHtml(state.postmortem.prevention)}</p>
+      <ul class="clean">${(state.postmortem.timeline ?? []).map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+      <p><button type="button" data-act="accept-lesson" data-id="${escapeHtml(state.postmortem.id)}" ${state.busy || state.postmortem.accepted ? "disabled" : ""}>${state.postmortem.accepted ? "已写入教训" : "写入教训"}</button></p>
+    </section>` : "";
+  const alertOptions = platform.observe.alerts.map((alert) => `<option value="${escapeHtml(alert.id)}">${escapeHtml(alert.title)}</option>`).join("");
+  const releaseOptions = platform.releases.releases.map((release) => `<option value="${escapeHtml(release.id)}">${escapeHtml(release.id)} · ${escapeHtml(release.status)}</option>`).join("");
+  const ticketOptions = snap.tickets.map((ticket) => `<option value="${escapeHtml(ticket.id)}">${escapeHtml(ticket.id)} · ${escapeHtml(stateLabel(ticket.state))}</option>`).join("");
+  const sourceOptions = state.postmortemKind === "release" ? releaseOptions : state.postmortemKind === "ticket" ? ticketOptions : alertOptions;
+  return `<h2>可观测与 AIOps</h2>
+    <p class="lede">健康、日志和告警都记在运行目录里。没有 Prometheus 时，用故障演练走完「告警 → 根因 → 人工确认建单」。模型只给分析和建议。</p>
+    <div class="kpis">${metrics}</div>
+    <div class="mini">
+      <button type="button" data-act="probe" ${state.busy ? "disabled" : ""}>重新探活</button>
+    </div>
+    <section class="panel">
+      <h3>故障演练</h3>
+      <label class="field">环境<select data-field="fault-env"><option value="staging" ${state.faultEnv === "staging" ? "selected" : ""}>staging</option><option value="production" ${state.faultEnv === "production" ? "selected" : ""}>production</option></select></label>
+      <label class="field">现象<select data-field="fault-kind">${FAULTS.map(([id, label]) => `<option value="${id}" ${state.faultKind === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <p><button type="button" class="primary" data-act="inject" ${state.busy ? "disabled" : ""}>注入异常日志与告警</button></p>
+    </section>
+    <h3>告警</h3>
+    <div class="queue">${alerts}</div>
+    ${analysis}
+    <h3>运行日志</h3>
+    <div class="panel"><table><thead><tr><th>时间</th><th>环境</th><th>级别</th><th>内容</th></tr></thead><tbody>${logs}</tbody></table></div>
+    <section class="panel">
+      <h3>复盘</h3>
+      <label class="field">来源<select data-field="pm-kind"><option value="alert" ${state.postmortemKind === "alert" ? "selected" : ""}>告警</option><option value="release" ${state.postmortemKind === "release" ? "selected" : ""}>发布</option><option value="ticket" ${state.postmortemKind === "ticket" ? "selected" : ""}>工单</option></select></label>
+      <label class="field">对象<select data-field="pm-id">${sourceOptions || `<option value="">没有对象</option>`}</select></label>
+      <p><button type="button" data-act="postmortem" ${state.busy ? "disabled" : ""}>生成复盘</button></p>
+    </section>
+    ${postmortem}`;
+}
+
+function modelsHtml(snap) {
+  const llm = snap.platform.llm;
+  const form = state.llmForm ?? { enabled: llm.enabled, baseUrl: llm.baseUrl, model: llm.model, temperature: String(llm.temperature), apiKey: "" };
+  const traces = snap.platform.traces.map((trace) => `<tr>
+      <td class="mono">${escapeHtml(trace.at)}</td>
+      <td>${escapeHtml(trace.role)}</td>
+      <td>${escapeHtml(trace.mode === "live" ? trace.model : "离线演示")}</td>
+      <td>${trace.latencyMs}ms</td>
+      <td>${escapeHtml(trace.status)}</td>
+      <td>${escapeHtml(trace.conclusion)}</td>
+    </tr>`).join("") || `<tr><td colspan="6">还没有调用记录。跑一张工单或做一次根因分析后会出现。</td></tr>`;
+  return `<h2>模型与配置</h2>
+    <p class="lede">当前是<strong>${escapeHtml(llm.modeLabel)}</strong>。配置写在目标仓库的 <code>.factory-runner/llm-config.json</code>，不进 git。界面只显示密钥末四位。</p>
+    <div class="callout ${llm.mode === "live" ? "" : "warn"}">启用开关打开且保存了 API Key 时，分诊建议、失败诊断、代码评审、根因分析和复盘会调用 OpenAI 兼容的 <code>/chat/completions</code>。没配密钥时用内置结构化演示，流水线和测试不用联网。</div>
+    <section class="panel">
+      <label class="checkline"><input type="checkbox" data-field="llm-enabled" ${form.enabled ? "checked" : ""}> 启用真实模型</label>
+      <label class="field">Base URL<input data-field="llm-base" value="${escapeHtml(form.baseUrl)}" placeholder="https://api.openai.com/v1"></label>
+      <label class="field">Model<input data-field="llm-model" value="${escapeHtml(form.model)}" placeholder="gpt-4o-mini"></label>
+      <label class="field">API Key<input type="password" autocomplete="off" data-field="llm-key" value="${escapeHtml(form.apiKey)}" placeholder="${llm.hasApiKey ? `已保存 ${escapeHtml(llm.keyHint)}，留空则保留` : "未配置"}"></label>
+      <label class="field">Temperature<input data-field="llm-temperature" value="${escapeHtml(String(form.temperature))}"></label>
+      <div class="mini">
+        <button type="button" class="primary" data-act="save-llm" ${state.busy ? "disabled" : ""}>保存配置</button>
+        <button type="button" data-act="test-llm" ${state.busy ? "disabled" : ""}>测试连接</button>
+        <button type="button" data-act="clear-key" ${state.busy ? "disabled" : ""}>清除密钥</button>
+      </div>
+      <p class="note">密钥来源：${llm.configuredBy === "env" ? "环境变量优先" : llm.configuredBy === "file" ? "运行目录" : "默认"}。测试连接失败不会改门禁结果。</p>
+    </section>
+    <h3>调用追踪</h3>
+    <div class="panel"><table><thead><tr><th>时间</th><th>角色</th><th>模型</th><th>耗时</th><th>状态</th><th>结论</th></tr></thead><tbody>${traces}</tbody></table></div>`;
+}
+
 function drawerHtml(ticket) {
   const commands = ticket.commands.map((command) => `
     <button type="button" class="${command.command === "merge" ? "merge" : command.command === "cancel" ? "danger" : command.command === "ready" || command.command === "run" || command.command === "approve" || command.command === "retry" ? "primary" : ""}" data-act="command" data-command="${escapeHtml(command.command)}" ${command.enabled && !state.busy ? "" : "disabled"} title="${escapeHtml(command.reason)}">${escapeHtml(command.label)}</button>`).join("");
@@ -689,6 +934,16 @@ function drawerHtml(ticket) {
       <h4>日志</h4>
       <ul class="clean">${notes}</ul>
     </section>
+    <section class="stage-block sec-human">
+      <h3>AI 辅助（不参与判定）</h3>
+      <p class="note">这里的文字来自分诊、计划、失败诊断和代码评审。它不改退出码，不代替 Critic，也不许自动合并。</p>
+      ${adviceBits(ticket.ai?.triage, "分诊")}
+      ${adviceBits(ticket.ai?.plan, "计划")}
+      ${adviceBits(ticket.ai?.diagnosis, "失败诊断")}
+      ${adviceBits(ticket.ai?.review, "代码评审与发布风险")}
+      ${ticket.ai ? `<p class="note">${escapeHtml((ticket.ai.review ?? ticket.ai.plan ?? ticket.ai.triage)?.constraints?.join("；") ?? "")}</p>` : `<p class="note">这张工单还没有 AI 记录。</p>`}
+    </section>
+    ${artifactHtml(ticket)}
     <section class="stage-block">
       <h3>交付与合并闸门</h3>
       <p>机器已验证和仍需人看是分开的。请求合并不会推送，也不会调用 gh，返回值始终是 <code>merged: false</code>。</p>
@@ -710,7 +965,7 @@ function render() {
   const banner = document.getElementById("banner");
   banner.className = state.banner?.kind ?? "";
   banner.textContent = bannerHtml();
-  document.getElementById("nav").innerHTML = VIEWS.map(([id, label]) => `<button type="button" data-act="nav" data-view="${id}" ${state.view === id ? 'aria-current="page"' : ""}>${label}</button>`).join("");
+  document.getElementById("nav").innerHTML = NAV.map(([group, items]) => `<div class="nav-label">${escapeHtml(group)}</div>${items.map(([id, label]) => `<button type="button" data-act="nav" data-view="${id}" ${state.view === id ? 'aria-current="page"' : ""}>${label}</button>`).join("")}`).join("");
   const main = document.getElementById("main");
   if (!snap) {
     main.innerHTML = `<p class="lede">正在读取工厂状态…</p>`;
@@ -718,6 +973,9 @@ function render() {
   else if (state.view === "config") main.innerHTML = skillsHtml(snap);
   else if (state.view === "runners") main.innerHTML = executionHtml(snap);
   else if (state.view === "schedules") main.innerHTML = routinesHtml(snap);
+  else if (state.view === "delivery") main.innerHTML = deliveryHtml(snap);
+  else if (state.view === "aiops") main.innerHTML = aiopsHtml(snap);
+  else if (state.view === "models") main.innerHTML = modelsHtml(snap);
   else main.innerHTML = pipelinesHtml(snap);
 
   const ticket = selectedTicket();
@@ -727,14 +985,34 @@ function render() {
   document.body.style.overflow = ticket ? "hidden" : "";
 }
 
-document.body.addEventListener("input", (event) => {
+function onField(event) {
   const field = event.target?.dataset?.field;
   if (!field) return;
+  const tag = event.target.tagName;
+  if (event.type === "input" && (tag === "SELECT" || event.target.type === "checkbox")) return;
   if (field === "guard-tool") state.guard.tool = event.target.value;
   if (field === "guard-command") state.guard.command = event.target.value;
   if (field === "guard-path") state.guard.path = event.target.value;
   if (field === "routine-now") state.routineNow = event.target.value;
-});
+  if (!state.llmForm) state.llmForm = { enabled: false, baseUrl: "", model: "", temperature: "0.2", apiKey: "" };
+  if (field === "llm-enabled") state.llmForm.enabled = Boolean(event.target.checked);
+  if (field === "llm-base") state.llmForm.baseUrl = event.target.value;
+  if (field === "llm-model") state.llmForm.model = event.target.value;
+  if (field === "llm-key") state.llmForm.apiKey = event.target.value;
+  if (field === "llm-temperature") state.llmForm.temperature = event.target.value;
+  if (field === "approver") state.approver = event.target.value;
+  if (field === "release-ticket") state.releaseTicket = event.target.value;
+  if (field === "fault-kind") state.faultKind = event.target.value;
+  if (field === "fault-env") state.faultEnv = event.target.value;
+  if (field === "pm-kind") {
+    state.postmortemKind = event.target.value;
+    state.postmortemId = "";
+    render();
+  }
+  if (field === "pm-id") state.postmortemId = event.target.value;
+}
+document.body.addEventListener("input", onField);
+document.body.addEventListener("change", onField);
 
 document.body.addEventListener("click", (event) => {
   const target = event.target.closest("[data-act]");
@@ -792,6 +1070,31 @@ document.body.addEventListener("click", (event) => {
   }
   if (act === "guard") return void runGuard();
   if (act === "skill") return void openSkill(target.dataset.name, target.dataset.source);
+  if (act === "save-llm") {
+    const body = llmBody(true);
+    if (state.llmForm) state.llmForm.apiKey = "";
+    return void mutate("/api/llm/config", body);
+  }
+  if (act === "test-llm") return void mutate("/api/llm/test", llmBody(true));
+  if (act === "clear-key") {
+    if (state.llmForm) state.llmForm.apiKey = "";
+    return void mutate("/api/llm/config", { clearKey: true });
+  }
+  if (act === "stage-release") return void mutate("/api/releases", { ticketId: state.releaseTicket, environment: "staging", deploy: true });
+  if (act === "prod-release") return void mutate("/api/releases", { ticketId: state.releaseTicket, environment: "production", deploy: false });
+  if (act === "approve-release") return void mutate(`/api/releases/${encodeURIComponent(target.dataset.id)}/approve`, { approver: state.approver });
+  if (act === "deploy-release") return void mutate(`/api/releases/${encodeURIComponent(target.dataset.id)}/deploy`, {});
+  if (act === "rollback") return void mutate(`/api/environments/${encodeURIComponent(target.dataset.env)}/rollback`, {});
+  if (act === "probe") return void mutate("/api/observe/probe", {});
+  if (act === "inject") return void mutate("/api/observe/inject", { kind: state.faultKind, environment: state.faultEnv });
+  if (act === "analyze-alert") return void mutate(`/api/observe/alerts/${encodeURIComponent(target.dataset.id)}/analyze`, {});
+  if (act === "ticket-from-analysis") return void mutate(`/api/aiops/analyses/${encodeURIComponent(target.dataset.id)}/ticket`, {});
+  if (act === "postmortem") {
+    const picked = state.postmortemId || document.querySelector("[data-field='pm-id']")?.value;
+    if (!picked) return;
+    return void mutate("/api/aiops/postmortem", { kind: state.postmortemKind, id: picked });
+  }
+  if (act === "accept-lesson") return void mutate(`/api/aiops/postmortems/${encodeURIComponent(target.dataset.id)}/lesson`, {});
 });
 
 document.getElementById("scrim").addEventListener("click", () => {
