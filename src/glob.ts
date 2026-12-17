@@ -4,10 +4,7 @@ export function normalizeSlashes(p: string): string {
   return p.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-/** Match a repo-relative path against a glob. `**` crosses directories; `*` does not. */
-export function globMatch(rel: string, pattern: string): boolean {
-  const normalized = normalizeSlashes(rel);
-  const pat = normalizeSlashes(pattern);
+function matchOne(normalized: string, pat: string): boolean {
   if (pat.endsWith("/**")) {
     const prefix = pat.slice(0, -3);
     return normalized === prefix || normalized.startsWith(prefix + "/");
@@ -21,6 +18,28 @@ export function globMatch(rel: string, pattern: string): boolean {
       .replace(/\u0000/g, ".*") +
     "$";
   return new RegExp(rx).test(normalized);
+}
+
+/** Match a repo-relative path against a glob. `**` crosses directories, including the root; `*` does not. */
+export function globMatch(rel: string, pattern: string): boolean {
+  const normalized = normalizeSlashes(rel);
+  const pat = normalizeSlashes(pattern);
+  if (matchOne(normalized, pat)) return true;
+  if (pat.startsWith("**/")) return matchOne(normalized, pat.slice(3));
+  return false;
+}
+
+/** Expand a single `{a,b}` group. Patterns without braces are returned unchanged. */
+export function expandBraces(pattern: string): string[] {
+  const match = /\{([^{}]+)\}/.exec(pattern);
+  if (!match || match.index === undefined) return [pattern];
+  const options = match[1]!.split(",").map((part) => part.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const option of options) {
+    const next = pattern.slice(0, match.index) + option + pattern.slice(match.index + match[0].length);
+    out.push(...expandBraces(next));
+  }
+  return out.length ? out : [pattern];
 }
 
 export function matchesAny(rel: string, globs: readonly string[]): string | null {

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defaultRunner, ensureGitExclude, runnerDir, saveRunner, type RunnerConfig } from "./config.ts";
+import { detectLanguages, gatesForDetected } from "./languages.ts";
 import { packageRoot } from "./root.ts";
 import type { GateSpec } from "./types.ts";
 import { ensureDir } from "./util.ts";
@@ -20,18 +21,20 @@ export function initRepo(repo: string, options: { gates?: GateSpec[]; force?: bo
     fs.copyFileSync(template, charter);
   }
   const config = defaultRunner();
-  if (options.gates) config.gates = options.gates;
   const pkgPath = path.join(resolved, "package.json");
-  if (!options.gates && fs.existsSync(pkgPath)) {
+  let gates: GateSpec[] | null = options.gates ?? null;
+  if (!gates && fs.existsSync(pkgPath)) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { scripts?: Record<string, string> };
-    const gates: GateSpec[] = [];
-    if (pkg.scripts?.typecheck) gates.push({ name: "typecheck", cmd: "bun run typecheck", required: true });
-    if (pkg.scripts?.test) gates.push({ name: "test", cmd: "bun test", required: true });
-    if (gates.length) config.gates = gates;
+    const fromPackage: GateSpec[] = [];
+    if (pkg.scripts?.typecheck) fromPackage.push({ name: "typecheck", cmd: "bun run typecheck", required: true });
+    if (pkg.scripts?.test) fromPackage.push({ name: "test", cmd: "bun test", required: true });
+    if (fromPackage.length) gates = fromPackage;
   }
-  if (!options.gates && !fs.existsSync(pkgPath)) {
-    config.gates = [{ name: "true", cmd: "true", required: true }];
+  if (!gates) {
+    const detected = gatesForDetected(detectLanguages(resolved));
+    gates = detected.length ? detected : [{ name: "true", cmd: "true", required: true }];
   }
+  config.gates = gates;
   const dest = path.join(runnerDir(resolved), "runner.json");
   if (!fs.existsSync(dest) || options.force) saveRunner(resolved, config);
   return config;

@@ -5,6 +5,9 @@ import { loadRunner, runnerPath } from "../config.ts";
 import { initRepo } from "../init.ts";
 import { importIssues } from "../issues.ts";
 import { packageRoot } from "../root.ts";
+import { addLesson, importLessonMarkdown } from "../standards.ts";
+import { extractUnionResCatalog } from "../wpf/catalog.ts";
+import { checkWpf, checkWpfSnippet } from "../wpf/check.ts";
 import { tickRoutines } from "../scheduler.ts";
 import { resumeEnvironmentServers, stopHealthServers } from "../release.ts";
 import { performAction, probeGuard } from "./actions.ts";
@@ -125,6 +128,35 @@ async function route(repo: string, managedDemo: boolean, req: http.IncomingMessa
     return;
   }
 
+  if (method === "GET" && pathname === "/api/design-file") {
+    const rel = url.searchParams.get("path") ?? "";
+    const norm = rel.replace(/\\/g, "/");
+    if (!norm.startsWith("docs/designs/") || norm.includes("..") || !/\.(png|jpe?g|webp|gif)$/i.test(norm)) {
+      send(res, 400, { ok: false, error: "只能读取设计包里的图片。" });
+      return;
+    }
+    const root = fs.realpathSync(path.join(repo, "docs", "designs"));
+    const abs = path.resolve(repo, norm);
+    if (!fs.existsSync(abs)) {
+      send(res, 404, { ok: false, error: "没有这张图。" });
+      return;
+    }
+    const real = fs.realpathSync(abs);
+    if (real !== root && !real.startsWith(root + path.sep)) {
+      send(res, 400, { ok: false, error: "只能读取设计包里的图片。" });
+      return;
+    }
+    const type = norm.endsWith(".png")
+      ? "image/png"
+      : norm.endsWith(".webp")
+        ? "image/webp"
+        : norm.endsWith(".gif")
+          ? "image/gif"
+          : "image/jpeg";
+    send(res, 200, fs.readFileSync(real), type);
+    return;
+  }
+
   const skill = pathname.match(/^\/api\/skills\/([^/]+)$/);
   if (method === "GET" && skill) {
     const source = url.searchParams.get("source") === "repo" ? "repo" : "factory";
@@ -180,6 +212,61 @@ async function route(repo: string, managedDemo: boolean, req: http.IncomingMessa
     const prepared = resetDemoWorkspace();
     const message = `已重新准备演示工作区，导入 ${prepared.imported.join("、") || "（无）"}。${prepared.install.detail}`;
     const packed = snapshotBody(repo, managedDemo, { ok: true, message, prepared: { fresh: prepared.fresh, imported: prepared.imported, install: prepared.install } });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/standards/lessons") {
+    const heading = stringField(body, "heading") ?? "";
+    const lesson = stringField(body, "body") ?? "";
+    const saved = addLesson(repo, heading, lesson);
+    const message = saved.added ? `已写入教训「${saved.heading}」。` : `教训「${saved.heading}」已经存在，没有重复写入。`;
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, lesson: saved });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/standards/import") {
+    const markdown = stringField(body, "markdown") ?? "";
+    const imported = importLessonMarkdown(repo, markdown);
+    const message = imported.added.length
+      ? `已导入 ${imported.added.length} 条教训。`
+      : "这些标题已经在教训里，没有新增。";
+    const packed = snapshotBody(repo, managedDemo, { ok: true, message, imported });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/wpf/catalog") {
+    const repoPath = stringField(body, "repoPath")?.trim();
+    const target = repoPath ? path.resolve(repoPath) : repo;
+    if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new Error("仓库路径不存在。");
+    const catalog = extractUnionResCatalog(target);
+    const packed = snapshotBody(repo, managedDemo, {
+      ok: true,
+      message: `已提取 ${catalog.entries.length} 个 UnionRes 键。`,
+      catalog,
+    });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/wpf/check") {
+    const xaml = stringField(body, "xaml") ?? "";
+    const codeBehind = stringField(body, "codeBehind") ?? "";
+    const viewModel = stringField(body, "viewModel") ?? "";
+    const repoPath = stringField(body, "repoPath")?.trim();
+    const snippet = Boolean(xaml.trim() || codeBehind.trim() || viewModel.trim());
+    let wpf;
+    if (snippet) {
+      const target = repoPath ? path.resolve(repoPath) : "";
+      const catalog = target && fs.existsSync(target) && fs.statSync(target).isDirectory()
+        ? extractUnionResCatalog(target)
+        : undefined;
+      wpf = checkWpfSnippet({ xaml, codeBehind, viewModel, catalog });
+    } else {
+      const target = repoPath ? path.resolve(repoPath) : repo;
+      if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new Error("仓库路径不存在。");
+      wpf = checkWpf(target);
+    }
+    const message = wpf.ok ? `静态检查通过。${wpf.note}` : `静态检查未通过。${wpf.note}`;
+    const packed = snapshotBody(repo, managedDemo, { ok: wpf.ok, message, wpf });
     send(res, packed.status, packed.body);
     return;
   }

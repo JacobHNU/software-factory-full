@@ -1,0 +1,10 @@
+<UserControl x:Class="Demo.Views.BadInvoiceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Background="#FF0000">
+    <TextBlock Foreground="#FFF" Text="发票"/>
+    <Border Background="{StaticResource Brush.DoesNotExist}"/>
+    <Button Background="#2563EB" Content="保存"/>
+    <Button Background="#80FF0000" Content="半透明"/>
+  </StackPanel>
+</UserControl>

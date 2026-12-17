@@ -1,0 +1,12 @@
+routes:
+  - glob: "**/*.xaml"
+    skill: lang-csharp
+  - glob: "**/*.xaml"
+    skill: ui-wpf
+  - glob: "**/*.cs"
+    skill: lang-csharp
+  - glob: "**/*ViewModel.cs"
+    skill: ui-wpf
+
+protected:
+  - "Secrets/**"

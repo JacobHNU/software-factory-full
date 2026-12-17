@@ -8,6 +8,8 @@ import { clearPause, writePause } from "./commands.ts";
 import type { RunnerConfig } from "./config.ts";
 import { loadRunner } from "./config.ts";
 import { buildContext } from "./context.ts";
+import { designsForTicket } from "./design.ts";
+import { packageRoot } from "./root.ts";
 import { writeReport } from "./delivery.ts";
 import { git, gitCommit } from "./exec.ts";
 import { judgeVerification } from "./judge.ts";
@@ -50,7 +52,11 @@ function withAdvice(repo: string, ticket: Ticket, role: AiAdvice["role"]): Ticke
 function agentRequest(role: AgentRequest["role"], repo: string, ticket: Ticket, config: RunnerConfig, workflowHoldout: string | null): AgentRequest {
   const lessons = readLessons(repo);
   const paths = ticket.plan?.files ?? ticket.paths;
-  const context = buildContext(repo, role === "critic" || role === "verify" ? role : role, paths);
+  const context = buildContext(repo, role, paths, packageRoot(), {
+    ticketBody: ticket.body,
+    designPack: ticket.designPack,
+    designDocs: ticket.designDocs,
+  });
   return {
     role,
     ticket,
@@ -65,6 +71,7 @@ function agentRequest(role: AgentRequest["role"], repo: string, ticket: Ticket, 
     holdoutFile: workflowHoldout,
     skillPaths: context.skillPaths,
     context: context.text,
+    designs: designsForTicket(repo, ticket),
   };
 }
 

@@ -293,6 +293,10 @@ th { white-space: nowrap; color: var(--muted); font-weight: 600; font-size: 12px
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .skill-list { display: grid; gap: 8px; }
+.shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.shot { margin: 0; }
+.shot img { width: 96px; height: 64px; object-fit: contain; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.shot figcaption { color: var(--muted); font-size: 12px; }
 .skill button.link, button.link {
   background: none; border: 0; padding: 0; color: var(--accent); text-align: left;
 }

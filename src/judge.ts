@@ -16,6 +16,8 @@ export function judgeVerification(response: AgentResponse, plan: Plan): "pass" |
     const expected = check.expectExit ?? 0;
     if (found.exitCode !== expected || !found.ok) return "reject";
   }
+  const design = verified.find((item) => item.kind === "acceptance" && item.name === "design-coverage");
+  if (design && (design.exitCode !== 0 || !design.ok)) return "reject";
   if (response.holdout?.ran && response.holdout.exitCode !== 0) return "reject";
   if (plan.proveWithdrawal && !response.withdrawal?.failedWhenWithdrawn) return "reject";
   return "pass";

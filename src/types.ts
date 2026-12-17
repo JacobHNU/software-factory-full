@@ -1,4 +1,15 @@
 export type RiskTier = "low" | "medium" | "high";
+export type DesignTarget = "backend" | "web" | "wpf" | "unknown";
+
+export interface DesignBrief {
+  slug: string;
+  target: DesignTarget;
+  summary: string;
+  acceptance: { id: string; text: string }[];
+  images: string[];
+  contracts: string[];
+  prismRegion: string | null;
+}
 export type Approval = "auto" | "human" | "refused";
 export type Confidence = "low" | "high";
 export type TicketType = "bug" | "docs" | "dependency" | "feature" | "security" | "test";
@@ -108,6 +119,8 @@ export interface Ticket {
   branch: string | null;
   reportPath: string | null;
   fixtureId: string | null;
+  designPack: string | null;
+  designDocs: string[];
   history: { state: TicketState; action: string; at: string }[];
   verified: VerificationRecord[];
   claimedGreen: boolean;
@@ -139,6 +152,7 @@ export interface AgentRequest {
   holdoutFile: string | null;
   skillPaths: string[];
   context: string;
+  designs?: DesignBrief[];
 }
 
 export interface AgentResponse {
@@ -192,6 +206,8 @@ export function blankTicket(partial: Partial<Ticket> & { id: string }): Ticket {
     branch: partial.branch ?? null,
     reportPath: partial.reportPath ?? null,
     fixtureId: partial.fixtureId ?? null,
+    designPack: partial.designPack ?? null,
+    designDocs: partial.designDocs ?? [],
     history: partial.history ?? [],
     verified: partial.verified ?? [],
     claimedGreen: partial.claimedGreen ?? false,

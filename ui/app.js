@@ -11,6 +11,7 @@ const NAV = [
   ["记忆", [
     ["schedules", "调度与记忆"],
     ["config", "项目配置"],
+    ["standards", "规范与设计"],
     ["models", "模型与配置"],
   ]],
 ];
@@ -118,6 +119,14 @@ const state = {
   faultKind: "cents-precision",
   faultEnv: "staging",
   analysis: null,
+  lessonHeading: "",
+  lessonBody: "",
+  lessonImport: "",
+  wpfRepo: "",
+  wpfXaml: "",
+  wpfCode: "",
+  wpfVm: "",
+  wpfResult: null,
   postmortem: null,
   postmortemKind: "alert",
   postmortemId: "",
@@ -368,6 +377,16 @@ async function mutate(path, body) {
     if (data.command) state.lastAction = data;
     if (data.result) state.routineResult = data;
     if (data.analysis) state.analysis = data.analysis;
+    if (data.wpf) state.wpfResult = data.wpf;
+    if (data.catalog) {
+      state.wpfResult = {
+        ok: true,
+        line: "",
+        note: data.message || `目录 ${data.catalog.entries?.length ?? 0} 个键`,
+        findings: [],
+        catalog: data.catalog,
+      };
+    }
     if (data.postmortem) state.postmortem = data.postmortem;
     rememberLlmForm(state.snapshot);
     setBanner(data.ok ? "ok" : "err", data.message || data.error || "完成");
@@ -959,6 +978,93 @@ function drawerHtml(ticket) {
     </details>`;
 }
 
+function standardsHtml(snap) {
+  const standards = snap.standards ?? { skills: [], routes: [], lessons: [], designs: [], detected: [] };
+  const picked = standards.skills.filter((skill) => skill.group === "language" || skill.group === "ui");
+  const skills = picked.map((skill) => `
+    <article class="skill">
+      <h3>${escapeHtml(skill.title)}</h3>
+      <p class="note">${skill.group === "language" ? "语言技能" : "界面技能"} · ${escapeHtml(skill.name)} · ${skill.origin === "repo" ? "仓库优先" : "工厂内置"}</p>
+      <p>${escapeHtml(skill.description)}</p>
+      <p>文件：${skill.globs.map((glob) => `<code>${escapeHtml(glob)}</code>`).join(" ") || "（技能未声明 glob）"}</p>
+      <p>建议门禁：${skill.recommendedGates.map((gate) => `<code>${escapeHtml(gate)}</code>`).join(" ") || "（无）"}</p>
+    </article>`).join("") || `<p class="note">没有语言或界面技能。</p>`;
+  const detected = (standards.detected ?? []).map((item) => `<li>${escapeHtml(item.id)}：${item.evidence.map((file) => `<code>${escapeHtml(file)}</code>`).join("、")}</li>`).join("") || "<li>这个仓库没有识别出 C#、C++、Java 或 Python。</li>";
+  const routes = (standards.routes ?? []).map((route) => `<tr><td><code>${escapeHtml(route.glob)}</code></td><td>${escapeHtml(route.skill ?? (route.protected ? "受保护" : "无"))}</td><td>${escapeHtml(route.source)}</td></tr>`).join("");
+  const lessons = (standards.lessons ?? []).map((lesson) => `<article class="skill"><h3>${escapeHtml(lesson.heading)}</h3><p>${escapeHtml(lesson.body)}</p></article>`).join("") || `<p class="note">还没有团队经验。下面可以加一条，分诊和计划会读到。</p>`;
+  const designs = (standards.designs ?? []).map((pack) => {
+    const images = (pack.images ?? []).map((image) => `<figure class="shot"><img src="/api/design-file?path=${encodeURIComponent(image)}" alt="${escapeHtml(pack.title)}"><figcaption><code>${escapeHtml(image)}</code></figcaption></figure>`).join("");
+    const acceptance = (pack.acceptance ?? []).map((item) => `<li><code>${escapeHtml(item.id)}</code> ${escapeHtml(item.text)}</li>`).join("") || "<li>没有验收条目。</li>";
+    const contracts = (pack.contracts ?? []).map((item) => `<li><code>${escapeHtml(item.path)}</code> · ${escapeHtml(item.kind)}${item.exists ? "" : " · 缺失"}</li>`).join("") || "<li>没有契约文件。</li>";
+    return `<article class="panel">
+      <h3>${escapeHtml(pack.title)} · ${escapeHtml(pack.target)}</h3>
+      <p>${escapeHtml(pack.summary)}</p>
+      <p class="note">${escapeHtml(pack.specPath)}${pack.prismRegion ? ` · 区域 ${escapeHtml(pack.prismRegion)}` : ""}</p>
+      <div class="shots">${images}</div>
+      <h4>验收</h4>
+      <ul class="clean">${acceptance}</ul>
+      <h4>契约</h4>
+      <ul class="clean">${contracts}</ul>
+    </article>`;
+  }).join("") || `<p class="note">仓库里没有 docs/designs/&lt;slug&gt;/spec.md。</p>`;
+  const findings = state.wpfResult?.findings ?? [];
+  const findingRows = findings.map((item) => `<tr><td>${escapeHtml(item.severity === "error" ? "错误" : "提示")}</td><td><code>${escapeHtml(item.rule)}</code></td><td class="mono">${escapeHtml(item.file)}:${item.line}</td><td>${escapeHtml(item.message)}</td></tr>`).join("");
+  const wpfBanner = state.wpfResult ? `<div class="result ${state.wpfResult.ok ? "allow" : "block"}"><p>${escapeHtml(state.wpfResult.note || state.wpfResult.line || "")}</p><p class="mono">${escapeHtml(state.wpfResult.line || "")}</p></div>` : "";
+  return `
+    <h2>规范与设计</h2>
+    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 检查只看 XAML 和 C#，不需要 Windows 界面。</p>
+    <section class="panel"><h3>识别到的语言栈</h3><ul class="clean">${detected}</ul></section>
+    <h3>语言与界面技能</h3>
+    <div class="skill-list">${skills}</div>
+    <h3>路由规则</h3>
+    <div class="panel"><table><thead><tr><th>Glob</th><th>技能</th><th>来源</th></tr></thead><tbody>${routes}</tbody></table></div>
+    <div class="grid-2">
+      <section class="panel">
+        <h3>团队经验</h3>
+        ${lessons}
+        <h4>加一条</h4>
+        <label class="field">标题
+          <input data-field="lesson-heading" value="${escapeHtml(state.lessonHeading)}" placeholder="例如：WPF 页面不写死颜色">
+        </label>
+        <label class="field">正文
+          <textarea data-field="lesson-body" rows="3">${escapeHtml(state.lessonBody)}</textarea>
+        </label>
+        <p><button type="button" data-act="add-lesson" ${state.busy ? "disabled" : ""}>写入教训</button></p>
+        <label class="field">导入 Markdown（按 ## 标题拆开）
+          <textarea data-field="lesson-import" rows="4" placeholder="## 标题&#10;&#10;- 一条经验">${escapeHtml(state.lessonImport)}</textarea>
+        </label>
+        <p><button type="button" data-act="import-lessons" ${state.busy ? "disabled" : ""}>导入</button></p>
+      </section>
+      <section>
+        <h3>设计包</h3>
+        ${designs}
+      </section>
+    </div>
+    <section class="panel">
+      <h3>WPF / UnionRes 静态检查</h3>
+      <p class="note">填仓库路径就检查那个目录。也可以只贴 XAML、代码隐藏或 ViewModel。两者都填时，用仓库里的资源目录核对片段里的键。</p>
+      <label class="field">仓库路径
+        <input data-field="wpf-repo" value="${escapeHtml(state.wpfRepo)}" placeholder="${escapeHtml(snap.repo)}">
+      </label>
+      <label class="field">XAML
+        <textarea data-field="wpf-xaml" rows="5" placeholder="<UserControl ...>">${escapeHtml(state.wpfXaml)}</textarea>
+      </label>
+      <label class="field">代码隐藏 .xaml.cs
+        <textarea data-field="wpf-code" rows="4">${escapeHtml(state.wpfCode)}</textarea>
+      </label>
+      <label class="field">ViewModel
+        <textarea data-field="wpf-vm" rows="4">${escapeHtml(state.wpfVm)}</textarea>
+      </label>
+      <p>
+        <button type="button" data-act="wpf-check" ${state.busy ? "disabled" : ""}>运行静态检查</button>
+        <button type="button" data-act="wpf-catalog" ${state.busy ? "disabled" : ""}>只提取目录</button>
+      </p>
+      ${wpfBanner}
+      ${findings.length ? `<table><thead><tr><th>级别</th><th>规则</th><th>位置</th><th>说明</th></tr></thead><tbody>${findingRows}</tbody></table>` : ""}
+      ${state.wpfResult?.catalog ? `<p class="note">目录 ${state.wpfResult.catalog.entries.length} 个键。</p><pre class="code"><code>${escapeHtml(JSON.stringify(state.wpfResult.catalog.entries.slice(0, 20), null, 2))}</code></pre>` : ""}
+    </section>`;
+}
+
 function render() {
   const snap = state.snapshot;
   document.getElementById("top").innerHTML = headerHtml();
@@ -976,6 +1082,7 @@ function render() {
   else if (state.view === "delivery") main.innerHTML = deliveryHtml(snap);
   else if (state.view === "aiops") main.innerHTML = aiopsHtml(snap);
   else if (state.view === "models") main.innerHTML = modelsHtml(snap);
+  else if (state.view === "standards") main.innerHTML = standardsHtml(snap);
   else main.innerHTML = pipelinesHtml(snap);
 
   const ticket = selectedTicket();
@@ -1010,6 +1117,13 @@ function onField(event) {
     render();
   }
   if (field === "pm-id") state.postmortemId = event.target.value;
+  if (field === "lesson-heading") state.lessonHeading = event.target.value;
+  if (field === "lesson-body") state.lessonBody = event.target.value;
+  if (field === "lesson-import") state.lessonImport = event.target.value;
+  if (field === "wpf-repo") state.wpfRepo = event.target.value;
+  if (field === "wpf-xaml") state.wpfXaml = event.target.value;
+  if (field === "wpf-code") state.wpfCode = event.target.value;
+  if (field === "wpf-vm") state.wpfVm = event.target.value;
 }
 document.body.addEventListener("input", onField);
 document.body.addEventListener("change", onField);
@@ -1095,6 +1209,17 @@ document.body.addEventListener("click", (event) => {
     return void mutate("/api/aiops/postmortem", { kind: state.postmortemKind, id: picked });
   }
   if (act === "accept-lesson") return void mutate(`/api/aiops/postmortems/${encodeURIComponent(target.dataset.id)}/lesson`, {});
+  if (act === "add-lesson") return void mutate("/api/standards/lessons", { heading: state.lessonHeading, body: state.lessonBody });
+  if (act === "import-lessons") return void mutate("/api/standards/import", { markdown: state.lessonImport });
+  if (act === "wpf-check") {
+    return void mutate("/api/wpf/check", {
+      repoPath: state.wpfRepo,
+      xaml: state.wpfXaml,
+      codeBehind: state.wpfCode,
+      viewModel: state.wpfVm,
+    });
+  }
+  if (act === "wpf-catalog") return void mutate("/api/wpf/catalog", { repoPath: state.wpfRepo });
 });
 
 document.getElementById("scrim").addEventListener("click", () => {

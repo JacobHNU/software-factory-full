@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ALWAYS_PROTECTED } from "./charter.ts";
+import { readRouteFile } from "./route-file.ts";
 import type { GateSpec } from "./types.ts";
 import { ensureDir, readJson, unique, writeJson } from "./util.ts";
 
@@ -31,7 +32,24 @@ export function runnerPath(repo: string): string {
   return path.join(runnerDir(repo), "runner.json");
 }
 
-export const DEFAULT_ALLOW = ["bun", "make", "bash", "node", "git", "true", "python3"];
+export const LANGUAGE_TOOLS = [
+  "dotnet",
+  "cmake",
+  "ctest",
+  "clang-tidy",
+  "clang-format",
+  "mvn",
+  "mvnw",
+  "gradle",
+  "gradlew",
+  "pytest",
+  "ruff",
+  "mypy",
+  "pyright",
+  "python",
+];
+
+export const DEFAULT_ALLOW = ["bun", "make", "bash", "node", "git", "true", "python3", ...LANGUAGE_TOOLS];
 
 export function defaultRunner(): RunnerConfig {
   return {
@@ -81,8 +99,9 @@ export function loadRunner(repo: string): RunnerConfig {
     if (typeof cfg.concurrency === "number") runner.concurrency = cfg.concurrency;
     if (typeof cfg.maxOpenFactoryPrs === "number") runner.maxOpenFactoryPrs = cfg.maxOpenFactoryPrs;
   }
-  runner.protectedPaths = unique([...(runner.protectedPaths ?? []), ...ALWAYS_PROTECTED]);
-  runner.allowCommands = runner.allowCommands?.length ? runner.allowCommands : [...DEFAULT_ALLOW];
+  const routeFile = readRouteFile(repo);
+  runner.protectedPaths = unique([...(runner.protectedPaths ?? []), ...(routeFile?.protected ?? []), ...ALWAYS_PROTECTED]);
+  runner.allowCommands = unique([...(runner.allowCommands?.length ? runner.allowCommands : []), ...DEFAULT_ALLOW]);
   runner.autoMerge = false;
   return runner;
 }

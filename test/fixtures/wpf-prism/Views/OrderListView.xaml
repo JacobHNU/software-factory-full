@@ -1,0 +1,14 @@
+<UserControl x:Class="Demo.Views.OrderListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:prism="http://prismlibrary.com/"
+             prism:ViewModelLocator.AutoWireViewModel="True">
+  <!-- accent is #2563EB in the catalog, not in this view -->
+  <DockPanel Background="{StaticResource Brush.Surface}">
+    <TextBlock Text="{Binding Title}" Foreground="{StaticResource Brush.Accent}"/>
+    <Button Style="{StaticResource Style.Button.Primary}"
+            Command="{Binding RefreshCommand}"
+            Content="刷新"/>
+    <ContentControl ContentTemplate="{StaticResource Template.Order.Row}"/>
+  </DockPanel>
+</UserControl>

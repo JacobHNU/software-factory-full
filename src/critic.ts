@@ -1,4 +1,5 @@
 import { classifyChange, protectionHit, tierRank } from "./charter.ts";
+import { uncoveredDesignItems } from "./design.ts";
 import { commandAllowed } from "./gates.ts";
 import { analyzeShell } from "./shell.ts";
 import type { AgentRequest, AgentResponse, RiskTier } from "./types.ts";
@@ -43,6 +44,9 @@ export function runCritic(request: AgentRequest): AgentResponse {
   }
   for (const heading of request.lessonHeadings) {
     if (!plan.lessonsConsulted.includes(heading)) problems.push(`plan did not acknowledge lesson: ${heading}`);
+  }
+  for (const item of uncoveredDesignItems(request.designs ?? [], plan.acceptance)) {
+    problems.push(`plan does not cover design acceptance: ${item}`);
   }
   if (!plan.testsJustification.trim() && !plan.files.some((file) => file.includes(".test."))) {
     problems.push("plan neither updates a test nor justifies why");

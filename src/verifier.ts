@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { uncoveredDesignItems } from "./design.ts";
 import { git, runCommand } from "./exec.ts";
 import { runConfiguredGates } from "./gates.ts";
 import type { AcceptanceCheck, AgentRequest, AgentResponse, VerificationRecord } from "./types.ts";
@@ -81,6 +82,21 @@ export function runVerifier(request: AgentRequest): AgentResponse {
     if (!ok) {
       return { ok: true, notes: [`acceptance ${check.id} failed`], verified, verdict: "reject" };
     }
+  }
+
+  if (request.designs?.length) {
+    const missing = uncoveredDesignItems(request.designs, plan.acceptance);
+    const covered = missing.length === 0;
+    verified.push({
+      kind: "acceptance",
+      name: "design-coverage",
+      command: "design-coverage",
+      exitCode: covered ? 0 : 1,
+      ok: covered,
+      required: true,
+      detail: covered ? "design acceptance criteria are covered by the plan" : missing.join("; "),
+    });
+    if (!covered) return { ok: true, notes: ["design coverage failed"], verified, verdict: "reject" };
   }
 
   let withdrawal: AgentResponse["withdrawal"];
