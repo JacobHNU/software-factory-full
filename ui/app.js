@@ -346,7 +346,7 @@ function headerHtml() {
       <button type="button" class="ghost" data-act="refresh" ${state.busy ? "disabled" : ""}>刷新</button>
       <button type="button" data-act="init" ${state.busy ? "disabled" : ""}>初始化</button>
       <button type="button" data-act="import" ${state.busy ? "disabled" : ""}>导入工单</button>
-      <button type="button" data-act="demo" ${state.busy ? "disabled" : ""}>一键演示</button>
+      <button type="button" class="primary" data-act="demo" ${state.busy ? "disabled" : ""}>一键演示</button>
       ${reset}
     </div>`;
 }
@@ -624,7 +624,7 @@ function routinesHtml(snap) {
 
 function drawerHtml(ticket) {
   const commands = ticket.commands.map((command) => `
-    <button type="button" class="${command.command === "merge" ? "merge" : ""}" data-act="command" data-command="${escapeHtml(command.command)}" ${command.enabled && !state.busy ? "" : "disabled"} title="${escapeHtml(command.reason)}">${escapeHtml(command.label)}</button>`).join("");
+    <button type="button" class="${command.command === "merge" ? "merge" : command.command === "cancel" ? "danger" : command.command === "ready" || command.command === "run" || command.command === "approve" || command.command === "retry" ? "primary" : ""}" data-act="command" data-command="${escapeHtml(command.command)}" ${command.enabled && !state.busy ? "" : "disabled"} title="${escapeHtml(command.reason)}">${escapeHtml(command.label)}</button>`).join("");
   const why = ticket.commands.filter((command) => !command.enabled).map((command) => `<li>${escapeHtml(command.reason)}</li>`).join("");
   const last = state.lastAction && state.lastAction.command && state.selected === ticket.id ? `
     <div class="result ${state.lastAction.ok ? "allow" : "block"}">
