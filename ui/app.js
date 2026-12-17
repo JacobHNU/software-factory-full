@@ -1,12 +1,23 @@
 const VIEWS = [
-  ["board", "看板"],
-  ["boundary", "边界"],
-  ["skills", "技能"],
-  ["execution", "执行"],
-  ["verify", "验证"],
-  ["delivery", "交付"],
-  ["routines", "例程"],
+  ["pipelines", "流水线"],
+  ["gates", "门禁与安全"],
+  ["runners", "运行环境"],
+  ["schedules", "调度与记忆"],
+  ["config", "项目配置"],
 ];
+
+const PIPELINE_STAGES = [
+  { key: "triage", label: "分诊" },
+  { key: "plan", label: "计划" },
+  { key: "build", label: "建造" },
+  { key: "verify", label: "验证" },
+  { key: "release", label: "评审" },
+];
+
+const MARK = { done: "✓", run: "●", wait: "!", fail: "✕", review: "◐", skip: "–", todo: "" };
+const MARK_LABEL = { done: "已通过", run: "进行中", wait: "待审批", fail: "失败", review: "评审中", skip: "跳过", todo: "未开始" };
+const TYPE_ZH = { bug: "缺陷", docs: "文档", dependency: "依赖", feature: "功能", security: "安全", test: "测试" };
+const ACTION_STATES = ["awaiting-approval", "needs-human", "pr"];
 
 const GROUP = {
   inbox: "group-wait",
@@ -71,7 +82,8 @@ const GUARD_PRESETS = [
 ];
 
 const state = {
-  view: "board",
+  view: "pipelines",
+  layout: "runs",
   snapshot: null,
   selected: null,
   busy: false,
@@ -98,6 +110,102 @@ function riskLabel(risk) {
   if (risk === "medium") return "中";
   if (risk === "high") return "高";
   return "未分级";
+}
+
+function typeLabel(type) {
+  return TYPE_ZH[type] ?? type ?? "未分类";
+}
+
+function workflowOf(ticket) {
+  return state.snapshot?.workflows.find((workflow) => workflow.name === ticket.workflow) ?? null;
+}
+
+function hasVerifyStage(ticket) {
+  const workflow = workflowOf(ticket);
+  if (!workflow) return ticket.workflow !== "docs-to-pr" && ticket.workflow !== "protected-refusal";
+  return workflow.steps.some((step) => step.name === "verify");
+}
+
+function stageMarks(ticket) {
+  const marks = { triage: "todo", plan: "todo", build: "todo", verify: "todo", release: "todo" };
+  const verify = hasVerifyStage(ticket) ? "done" : "skip";
+  if (ticket.state === "triage") marks.triage = "run";
+  if (ticket.state === "plan") {
+    marks.triage = "done";
+    marks.plan = "run";
+  }
+  if (ticket.state === "awaiting-approval") {
+    marks.triage = "done";
+    marks.plan = "wait";
+  }
+  if (ticket.state === "build") {
+    marks.triage = "done";
+    marks.plan = "done";
+    marks.build = "run";
+  }
+  if (ticket.state === "verify") {
+    marks.triage = "done";
+    marks.plan = "done";
+    marks.build = "done";
+    marks.verify = "run";
+  }
+  if (ticket.state === "pr" || ticket.state === "done") {
+    marks.triage = "done";
+    marks.plan = "done";
+    marks.build = "done";
+    marks.verify = verify;
+    marks.release = ticket.state === "done" ? "done" : "review";
+  }
+  if (ticket.state === "refused") marks.triage = "fail";
+  if (ticket.state === "needs-human") {
+    if (ticket.verifyRejects > 0) {
+      marks.triage = "done";
+      marks.plan = "done";
+      marks.build = "done";
+      marks.verify = "fail";
+    } else if (ticket.criticRejects > 0 || ticket.plan) {
+      marks.triage = "done";
+      marks.plan = "fail";
+    } else if (ticket.worktree) {
+      marks.triage = "done";
+      marks.plan = "done";
+      marks.build = "fail";
+    } else marks.triage = "fail";
+  }
+  return marks;
+}
+
+function stagesHtml(ticket) {
+  const marks = stageMarks(ticket);
+  return `<ol class="stages">${PIPELINE_STAGES.map((stage) => {
+    const mark = marks[stage.key];
+    return `<li class="stage ${mark}" title="${escapeHtml(MARK_LABEL[mark])}"><span class="dot" aria-hidden="true">${MARK[mark]}</span><span>${stage.label}</span></li>`;
+  }).join("")}</ol>`;
+}
+
+function commandOf(ticket, name) {
+  return ticket.commands.find((command) => command.command === name) ?? null;
+}
+
+function miniCommand(command, id, primary) {
+  if (!command) return "";
+  const label = command.command === "run" ? "运行流水线" : command.label;
+  const cls = `${command.command === "merge" ? "merge" : ""} ${primary ? "primary" : ""}`.trim();
+  return `<button type="button" class="${cls}" data-act="command" data-id="${escapeHtml(id)}" data-command="${escapeHtml(command.command)}" ${command.enabled && !state.busy ? "" : "disabled"} title="${escapeHtml(command.reason)}">${escapeHtml(label)}</button>`;
+}
+
+function gateSummary(tickets) {
+  let ran = 0;
+  let green = 0;
+  for (const ticket of tickets) {
+    const gates = ticket.verified.filter((item) => item.kind === "gate");
+    if (!gates.length) continue;
+    ran += 1;
+    const required = gates.filter((item) => item.required);
+    const target = required.length ? required : gates;
+    if (target.every((item) => item.exitCode === 0)) green += 1;
+  }
+  return { ran, green, reviewed: tickets.filter((ticket) => ticket.state === "pr" || ticket.state === "done").length };
 }
 
 function inline(text) {
@@ -248,24 +356,75 @@ function bannerHtml() {
   return state.banner.text;
 }
 
-function statsHtml(snap) {
+function countState(snap, name) {
+  return snap.tickets.filter((ticket) => ticket.state === name).length;
+}
+
+function kpiHtml(snap) {
+  const gates = gateSummary(snap.tickets);
+  const rate = gates.ran ? `${Math.round((gates.green / gates.ran) * 100)}%` : "—";
+  const waiting = countState(snap, "awaiting-approval");
+  const human = countState(snap, "needs-human");
+  const refused = countState(snap, "refused");
   const holders = snap.pool.holders.length;
-  return `
-    <div class="stats">
-      <span class="stat">${snap.initialized ? "已初始化" : "尚未初始化"}</span>
-      <span class="stat">工单 ${snap.tickets.length}</span>
-      <span class="stat">评审中 ${snap.openReview}/${snap.risk.maxOpenFactoryPrs}</span>
-      <span class="stat">并发 ${holders}/${snap.pool.limit}</span>
-      <span class="stat">${snap.risk.autoApproveLowRisk ? "低风险可自动批准" : "低风险也等人"}</span>
-      <span class="pill review">autoMerge: false</span>
-    </div>`;
+  return `<div class="kpis">
+    <article class="kpi"><b>${snap.tickets.length}</b><span>流水线</span></article>
+    <article class="kpi"><b>${rate}</b><span>门禁通过 ${gates.green}/${gates.ran} · 进入评审 ${gates.reviewed}</span></article>
+    <article class="kpi ${waiting ? "alert" : ""}"><b>${waiting}</b><span>待人工审批</span></article>
+    <article class="kpi ${(human + refused) ? "stop" : ""}"><b>${human + refused}</b><span>阻断 · 等人 ${human} / 拒绝 ${refused}</span></article>
+    <article class="kpi review"><b>${snap.openReview}</b><span>评审中，未合并 · 上限 ${snap.risk.maxOpenFactoryPrs}</span></article>
+    <article class="kpi"><b>${holders}/${snap.pool.limit}</b><span>并发池 · 默认不自动合并</span></article>
+  </div>`;
+}
+
+function queueHtml(snap) {
+  const rank = { "awaiting-approval": 0, "needs-human": 1, pr: 2 };
+  const rows = snap.tickets
+    .filter((ticket) => ACTION_STATES.includes(ticket.state))
+    .sort((a, b) => rank[a.state] - rank[b.state] || a.id.localeCompare(b.id));
+  const items = rows.map((ticket) => {
+    const names = ticket.state === "pr" ? ["revise", "merge"] : ticket.state === "needs-human" ? ["retry"] : ["approve", "revise"];
+    const buttons = names.map((name) => miniCommand(commandOf(ticket, name), ticket.id, name === "approve" || name === "retry")).join("");
+    const openLabel = ticket.reportMarkdown ? "查看交付报告" : "查看详情";
+    return `<article class="queue-item">
+      <div>
+        <span class="run-id">${escapeHtml(ticket.id)}</span>
+        <h3>${escapeHtml(ticket.title)}</h3>
+        <span class="pill">${escapeHtml(stateLabel(ticket.state))}</span>
+        <span class="pill ${escapeHtml(ticket.risk ?? "")}">${escapeHtml(riskLabel(ticket.risk))}</span>
+      </div>
+      <div class="mini">${buttons}<button type="button" data-act="open" data-id="${escapeHtml(ticket.id)}">${openLabel}</button></div>
+    </article>`;
+  }).join("");
+  return `<h3>待人工处理 ${rows.length}</h3>${items || `<p class="note">没有需要人立刻决策的工单。待批准、等人和评审中会出现在这里。</p>`}`;
+}
+
+function runActions(ticket) {
+  const names = ["ready", "run", "approve"];
+  const enabled = names.map((name) => commandOf(ticket, name)).filter((command) => command?.enabled);
+  const buttons = enabled.map((command, index) => miniCommand(command, ticket.id, index === 0)).join("");
+  return `<div class="mini">${buttons}<button type="button" data-act="open" data-id="${escapeHtml(ticket.id)}">查看详情</button></div>`;
+}
+
+function runsHtml(snap) {
+  if (!snap.tickets.length) return `<p class="note">还没有流水线。点「导入工单」把 .factory/issues 读进来。</p>`;
+  return snap.tickets.map((ticket) => {
+    const tone = ticket.state === "refused" || ticket.state === "needs-human" ? "stop" : ticket.state === "pr" ? "review" : ACTION_STATES.includes(ticket.state) ? "hot" : "";
+    return `<article class="run ${tone}">
+      <div>
+        <span class="run-id">#${escapeHtml(ticket.id)} · ${escapeHtml(typeLabel(ticket.type))}</span>
+        <h3>${escapeHtml(ticket.title)}</h3>
+        <span class="pill">${escapeHtml(stateLabel(ticket.state))}</span>
+        <span class="pill ${escapeHtml(ticket.risk ?? "")}">风险 ${escapeHtml(riskLabel(ticket.risk))}</span>
+        <span class="pill">${escapeHtml(ticket.workflow ?? "未选工作流")}</span>
+      </div>
+      ${stagesHtml(ticket)}
+      ${runActions(ticket)}
+    </article>`;
+  }).join("");
 }
 
 function boardHtml(snap) {
-  const pause = snap.pause ? `<div class="callout warn">领取已暂停：${escapeHtml(snap.pause)}</div>` : "";
-  const setup = snap.initialized ? "" : `<div class="callout">这个仓库还没有工厂运行器。点「初始化」建立 <code>.factory-runner</code>，再点「导入工单」。</div>`;
-  const install = snap.health.nodeModules || !snap.health.hasIssues ? "" : `<div class="callout warn">${snap.health.bun ? "还没安装依赖。一键演示会尝试 bun install。" : "未找到 bun。演示仓库的门禁需要 bun。"}</div>`;
-  const demo = state.demo ? `<div class="panel">${demoHtml(state.demo)}</div>` : "";
   const columns = snap.columns.map((column) => {
     const cards = snap.tickets.filter((ticket) => ticket.state === column.state).map((ticket) => `
       <button type="button" class="card ${state.selected === ticket.id ? "active" : ""}" data-act="open" data-id="${escapeHtml(ticket.id)}">
@@ -281,17 +440,37 @@ function boardHtml(snap) {
       ${cards || `<div class="empty">空</div>`}
     </section>`;
   }).join("");
+  return `<div class="board">${columns}</div>`;
+}
+
+function pipelinesHtml(snap) {
+  const pause = snap.pause ? `<div class="callout warn">领取已暂停：${escapeHtml(snap.pause)}</div>` : "";
+  const setup = snap.initialized ? "" : `<div class="callout">这个仓库还没有工厂运行器。点「初始化」建立 <code>.factory-runner</code>，再点「导入工单」。</div>`;
+  const install = snap.health.nodeModules || !snap.health.hasIssues ? "" : `<div class="callout warn">${snap.health.bun ? "还没安装依赖。一键演示会尝试 bun install。" : "未找到 bun。演示仓库的门禁需要 bun。"}</div>`;
+  const demo = state.demo ? `<div class="panel">${demoHtml(state.demo)}</div>` : "";
+  const boardMode = state.layout === "board";
   return `
-    ${statsHtml(snap)}
-    <p class="lede">十二列是工单的真实状态。点开一张，可以看流转、清单、退出码和交付报告，并直接执行人的命令。评审中不是已合并。状态列可以横向滚动；窄屏会改成上下排列。</p>
+    <h2>流水线</h2>
+    <p class="lede">面向 AI 代码交付的质量与可靠性流水线。每张工单是一次运行，阶段从分诊走到评审。评审中不是已合并，工厂默认不自动合并。</p>
+    ${kpiHtml(snap)}
     ${pause}${setup}${install}${demo}
-    <div class="board">${columns}</div>`;
+    <div class="switch" role="group" aria-label="视图">
+      <button type="button" data-act="layout" data-layout="runs" aria-pressed="${boardMode ? "false" : "true"}">流水线视图</button>
+      <button type="button" data-act="layout" data-layout="board" aria-pressed="${boardMode ? "true" : "false"}">十二列看板</button>
+    </div>
+    ${boardMode ? `<p class="note">十二列是工单的真实状态。可以横向滚动；窄屏会改成上下排列。</p>${boardHtml(snap)}` : `${queueHtml(snap)}<h3>运行列表</h3>${runsHtml(snap)}`}`;
 }
 
 function demoHtml(demo) {
   const steps = (demo.steps ?? []).map((step) => `<li>${escapeHtml(step.id)}：${escapeHtml(step.error || `${stateLabel(step.state)} · 风险 ${riskLabel(step.risk)} · ${step.approval ?? "-"}`)}</li>`).join("");
   const merge = demo.merge ? `<p>合并检查：<code>merged: ${escapeHtml(String(demo.merge.merged))}</code> ${escapeHtml(demo.merge.reason)}</p>` : "";
   return `<h3>这次一键演示</h3><ul class="clean">${steps}</ul>${merge}<p class="note">${escapeHtml(demo.install?.detail ?? "")}</p>`;
+}
+
+function workflowLimitsHtml(snap) {
+  const rows = snap.workflows.map((workflow) => `<tr><td>${escapeHtml(workflow.name)}</td><td>${workflow.questions}</td><td>${workflow.rejects}</td></tr>`).join("")
+    || `<tr><td colspan="3">还没有工作流。</td></tr>`;
+  return `<section class="panel"><h3>工作流上限</h3><p class="note">批评拒绝次数大于 questions、验证拒绝次数大于 rejects 时，工单停在等人。等于上限时，下一次通过仍可进入评审。</p><table><thead><tr><th>工作流</th><th>批评上限</th><th>验证拒绝上限</th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
 
 function boundaryHtml(snap) {
@@ -308,9 +487,9 @@ function boundaryHtml(snap) {
       <p class="note">守卫原文：${escapeHtml(state.guardResult.reason)}</p>
     </div>` : "";
   return `
-    <h2>边界</h2>
-    <p class="lede">这一层回答三件事：能不能做、做到哪一步必须换人、什么情况下整条领取暂停。风险由章程判定，不由建造者口头声明。</p>
-    ${statsHtml(snap)}
+    <h2>门禁与安全</h2>
+    <p class="lede">章程决定能不能做、做到哪一步必须换人、什么情况下暂停领取。路径守卫在线测试调用真正的 evaluateGuard，退出码 0 放行，2 拦住，命令不会被执行。</p>
+    ${workflowLimitsHtml(snap)}
     <div class="grid-2">
       <section class="panel">
         <h3>风险档</h3>
@@ -372,7 +551,7 @@ function skillsHtml(snap) {
       <p>计划读过的教训：${escapeHtml(ticket.plan?.lessonsConsulted?.join("、") || "还没有")}</p>
       <ul class="clean">${ticket.skillRoutes.map((route) => `<li><code>${escapeHtml(route.glob)}</code> → ${escapeHtml(route.skill ?? (route.protected ? "受保护，不配技能" : "无"))}</li>`).join("")}</ul>
       <p class="note">目标仓库的 AGENTS.md 只以路径指出，不整篇塞进上下文。</p>
-    </section>` : `<p class="note">在看板上点一张工单，这里会显示它命中的技能。</p>`;
+    </section>` : `<p class="note">在流水线里点开一张工单，这里会显示它命中的技能。</p>`;
   const list = (items, source) => items.map((skill) => `
     <article class="skill">
       <button type="button" class="link" data-act="skill" data-name="${escapeHtml(skill.name)}" data-source="${source}">${escapeHtml(skill.title)}</button>
@@ -381,7 +560,7 @@ function skillsHtml(snap) {
     </article>`).join("") || `<p class="note">没有技能文件。</p>`;
   const open = state.skill ? `<section class="panel"><h3>${escapeHtml(state.skill.name)}</h3>${state.skill.error ? `<p>${escapeHtml(state.skill.error)}</p>` : renderMarkdown(state.skill.markdown)}</section>` : "";
   return `
-    <h2>上下文与技能</h2>
+    <h2>项目配置</h2>
     <p class="lede">阶段技能和领域技能分开。一次建造只带当前阶段技能，以及按路径命中的领域技能。批评者和验证者不在建造者进程里。</p>
     ${hit}
     <div class="split">
@@ -401,8 +580,8 @@ function executionHtml(snap) {
   const ports = Object.entries(snap.ports).map(([id, port]) => `<tr><td>${escapeHtml(id)}</td><td class="mono">${port}</td></tr>`).join("") || `<tr><td colspan="2">ports.json 还是空的。</td></tr>`;
   const holders = snap.pool.holders.length ? snap.pool.holders.map((id) => `<span>${escapeHtml(id)}</span>`).join("") : "<span>空闲</span>";
   return `
-    <h2>执行</h2>
-    <p class="lede">工作流按工单类型选。每张工单进入建造后才得到自己的 git worktree、稳定端口和并发名额。端口是 4000 加 FNV-1a，写进 ports.json，换进程也不会变。</p>
+    <h2>运行环境</h2>
+    <p class="lede">每张工单进入建造后才得到自己的 git worktree、稳定端口和并发名额。端口是 4000 加 FNV-1a，写进 ports.json。工作流按任务类型路由。</p>
     <div class="grid-2">
       <section class="panel"><h3>类型路由</h3><table><thead><tr><th>类型</th><th>工作流</th></tr></thead><tbody>${routes}</tbody></table></section>
       <section class="panel"><h3>并发池</h3><p>上限 ${snap.pool.limit}。名额用尽时工单留在待领取。</p><div class="holders paths">${holders}</div></section>
@@ -415,52 +594,6 @@ function executionHtml(snap) {
     <div class="panel"><table><thead><tr><th>工单</th><th>端口</th></tr></thead><tbody>${ports}</tbody></table></div>`;
 }
 
-function verifyHtml(snap) {
-  const checks = Object.entries(snap.checklists).map(([stage, items]) => `
-    <section class="panel"><h3>${escapeHtml(stateLabel(stage) === stage ? stage : `${stateLabel(stage)} · ${stage}`)}</h3>
-      <ul class="clean">${items.map((item) => `<li>${escapeHtml(ITEM_ZH[item] ?? item)} <code>${escapeHtml(item)}</code></li>`).join("")}</ul>
-    </section>`).join("");
-  const rows = snap.tickets.map((ticket) => {
-    const exits = ticket.verified.map((item) => `${item.name}:${item.exitCode}`).join(" ") || "—";
-    const withdrawal = ticket.withdrawal ? `${ticket.withdrawal.failedWhenWithdrawn ? "撤回后失败" : "撤回后仍通过"}` : "—";
-    const limit = ticket.limits ? `${ticket.limits.rejects}` : "—";
-    const questions = ticket.limits ? `${ticket.limits.questions}` : "—";
-    return `<tr>
-      <td><button type="button" class="link" data-act="open" data-id="${escapeHtml(ticket.id)}">${escapeHtml(ticket.id)}</button></td>
-      <td>${escapeHtml(stateLabel(ticket.state))}</td>
-      <td>${ticket.criticRejects} / ${questions}</td>
-      <td>${ticket.verifyRejects} / ${limit}</td>
-      <td class="mono">${escapeHtml(exits)}</td>
-      <td>${escapeHtml(withdrawal)}</td>
-      <td>${ticket.claimedGreen ? "自报通过" : "未自报"}</td>
-    </tr>`;
-  }).join("") || `<tr><td colspan="7">还没有工单。</td></tr>`;
-  return `
-    <h2>验证</h2>
-    <p class="lede">建造者不能给自己打分。下面的退出码来自真正跑过的命令。父进程只看这些码：必选门禁必须是 0，验收必须等于 expectExit。自报的绿色不参与判定。验证拒绝次数大于工作流上限时停在等人。</p>
-    <div class="callout">claimedGreen 可以是 true，判定仍然只看退出码。保留测试写在 worktree 外面，只有计划改了 <code>src/money/**</code> 才跑分钱保留测试。</div>
-    <div class="panel"><table>
-      <thead><tr><th>工单</th><th>状态</th><th>批评拒绝</th><th>验证拒绝</th><th>退出码</th><th>撤回</th><th>自报</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table></div>
-    <h3>阶段清单</h3>
-    <div class="grid-2">${checks}</div>`;
-}
-
-function deliveryHtml(snap) {
-  const reports = snap.tickets.filter((ticket) => ticket.reportMarkdown);
-  const body = reports.length ? reports.map((ticket) => `
-    <article class="report">
-      <h3>${escapeHtml(ticket.id)} · ${escapeHtml(ticket.title)}</h3>
-      <p><span class="pill review">机器已验证</span> <span class="pill">仍需人看</span> <span class="pill">未合并</span></p>
-      ${renderMarkdown(ticket.reportMarkdown)}
-    </article>`).join("") : `<div class="callout">还没有交付报告。工单走到评审中时，报告写在 <code>.factory-runner/reports/&lt;id&gt;.md</code>。没有报告，就不算机器已经验证过。</div>`;
-  return `
-    <h2>交付</h2>
-    <p class="lede">报告把两件事分开：机器跑过的命令和退出码，以及人仍然要看的事项。工厂默认不合并，这里也不能因为配置打开就合并。</p>
-    ${body}`;
-}
-
 function routinesHtml(snap) {
   const rows = snap.routines.map((routine) => `<tr>
     <td>${escapeHtml(routine.name)}</td>
@@ -471,8 +604,8 @@ function routinesHtml(snap) {
   const result = state.routineResult ? `<div class="result allow"><p>${escapeHtml(state.routineResult.message ?? "")}</p><pre class="code"><code>${escapeHtml(JSON.stringify(state.routineResult.result ?? state.routineResult, null, 2))}</code></pre></div>` : "";
   const lessons = snap.lessons.markdown ? renderMarkdown(snap.lessons.markdown) : `<p class="note">还没有教训。工单进入评审、已拒绝或等人时，才会往 memory/lessons.md 追加一节。下一次计划必须列出读过的标题。</p>`;
   return `
-    <h2>例程与记忆</h2>
-    <p class="lede">例程按时钟判断，没到期就不动队列。教训是写给下一次计划的，不是跑完就丢掉的日志。</p>
+    <h2>调度与记忆</h2>
+    <p class="lede">例程按时钟判断，没到期就不动队列。可以填模拟时间，相当于命令行的 --now。教训写给下一次计划，下一次必须列出读过的标题。</p>
     <div class="panel"><table><thead><tr><th>例程</th><th>动作</th><th>间隔</th><th>上次运行</th></tr></thead><tbody>${rows}</tbody></table></div>
     <section class="panel">
       <h3>触发 tick</h3>
@@ -522,49 +655,53 @@ function drawerHtml(ticket) {
   return `
     <div class="drawer-head">
       <div class="title-block">
-        <p class="kicker">工单 ${escapeHtml(ticket.id)}</p>
+        <p class="kicker">流水线 #${escapeHtml(ticket.id)} · ${escapeHtml(ticket.workflow ?? "未选工作流")}</p>
         <h2>${escapeHtml(ticket.title)}</h2>
         <p class="meta">
           <span class="pill">${escapeHtml(stateLabel(ticket.state))}</span>
           <span class="pill ${escapeHtml(ticket.risk ?? "")}">风险 ${escapeHtml(riskLabel(ticket.risk))}</span>
-          <span class="pill">${escapeHtml(ticket.type)}</span>
+          <span class="pill">${escapeHtml(typeLabel(ticket.type))}</span>
           <span class="pill">批准 ${escapeHtml(ticket.approval ?? "未定")}</span>
         </p>
+        <p class="note">分支 ${escapeHtml(ticket.branch ?? "还没有")} · 端口 ${ticket.port ?? "还没有"}</p>
+        <p class="mono">${escapeHtml(ticket.worktree ?? "进入建造后才会有 worktree")}</p>
       </div>
       <button type="button" class="close" data-act="close">关闭</button>
     </div>
+    ${stagesHtml(ticket)}
     <div class="actions">${commands}</div>
     <details class="why"><summary>哪些命令现在不能用</summary><ul>${why}</ul></details>
     ${last}
-    <h3>状态流转</h3>
-    <ol class="timeline">${history}</ol>
-    <h3>阶段清单</h3>
-    <div class="checks">${checks}</div>
-    <h3>涉及文件</h3>
-    <div class="paths">${files.map((file) => `<code>${escapeHtml(file)}</code>`).join("") || "<span class='note'>还没有</span>"}</div>
-    <h3>计划</h3>
-    ${plan}
-    <h3>批评与分类</h3>
-    <ul class="clean">${criticNotes.map((note) => `<li>${escapeHtml(note)}</li>`).join("") || "<li class='note'>还没有批评记录。</li>"}</ul>
-    <h3>验证与退出码</h3>
-    <p>${escapeHtml(ticket.judgeNote)}</p>
-    <p>自报 claimedGreen：<strong>${ticket.claimedGreen ? "true" : "false"}</strong>。这不参与判定。</p>
-    ${verified}
-    ${withdrawal}
-    <h3>拒绝次数</h3>
-    <p>${escapeHtml(limits)} 工作流：${escapeHtml(ticket.workflow ?? "未选")}。</p>
-    <h3>工作区与端口</h3>
-    <p>分支 ${escapeHtml(ticket.branch ?? "无")} · 端口 ${ticket.port ?? "无"}</p>
-    <p class="mono">${escapeHtml(ticket.worktree ?? "没有 worktree")}</p>
-    <h3>命中的技能</h3>
-    <p>阶段 ${escapeHtml(ticket.stageSkill ?? "无")} · 领域 ${escapeHtml(ticket.domainSkillNames.join("、") || "无")}</p>
-    <h3>子进程</h3>
-    <ul class="clean">${agents}</ul>
-    <p class="note">批评者和验证者是单独的进程。pid 不同，说明打分规则没有跟建造者待在同一个进程里。</p>
-    <h3>交付报告</h3>
-    ${report}
-    <h3>运行笔记</h3>
-    <ul class="clean">${notes}</ul>`;
+    <section class="stage-block">
+      <h3>阶段与门禁日志</h3>
+      <div class="callout">${escapeHtml(ticket.judgeNote)} 自报 claimedGreen 现在是 <strong>${ticket.claimedGreen ? "true" : "false"}</strong>，不参与判定。</div>
+      <p>${escapeHtml(limits)}</p>
+      <h4>阶段清单</h4>
+      <div class="checks">${checks}</div>
+      <h4>计划</h4>
+      ${plan}
+      <h4>批评者</h4>
+      <ul class="clean">${criticNotes.map((note) => `<li>${escapeHtml(note)}</li>`).join("") || "<li>还没有批评记录。</li>"}</ul>
+      <h4>门禁、验收与保留测试</h4>
+      ${verified}
+      <h4>撤回证明</h4>
+      ${withdrawal}
+      <h4>日志</h4>
+      <ul class="clean">${notes}</ul>
+    </section>
+    <section class="stage-block">
+      <h3>交付与合并闸门</h3>
+      <p>机器已验证和仍需人看是分开的。请求合并不会推送，也不会调用 gh，返回值始终是 <code>merged: false</code>。</p>
+      ${report}
+    </section>
+    <details>
+      <summary>流转、文件与子进程</summary>
+      <ol class="timeline">${history}</ol>
+      <div class="paths">${files.map((file) => `<code>${escapeHtml(file)}</code>`).join("") || "<span class='note'>还没有文件</span>"}</div>
+      <p>阶段技能 ${escapeHtml(ticket.stageSkill ?? "无")} · 领域技能 ${escapeHtml(ticket.domainSkillNames.join("、") || "无")}</p>
+      <ul class="clean">${agents}</ul>
+      <p class="note">批评者和验证者是单独的进程。</p>
+    </details>`;
 }
 
 function render() {
@@ -577,13 +714,11 @@ function render() {
   const main = document.getElementById("main");
   if (!snap) {
     main.innerHTML = `<p class="lede">正在读取工厂状态…</p>`;
-  } else if (state.view === "board") main.innerHTML = boardHtml(snap);
-  else if (state.view === "boundary") main.innerHTML = boundaryHtml(snap);
-  else if (state.view === "skills") main.innerHTML = skillsHtml(snap);
-  else if (state.view === "execution") main.innerHTML = executionHtml(snap);
-  else if (state.view === "verify") main.innerHTML = verifyHtml(snap);
-  else if (state.view === "delivery") main.innerHTML = deliveryHtml(snap);
-  else main.innerHTML = routinesHtml(snap);
+  } else if (state.view === "gates") main.innerHTML = boundaryHtml(snap);
+  else if (state.view === "config") main.innerHTML = skillsHtml(snap);
+  else if (state.view === "runners") main.innerHTML = executionHtml(snap);
+  else if (state.view === "schedules") main.innerHTML = routinesHtml(snap);
+  else main.innerHTML = pipelinesHtml(snap);
 
   const ticket = selectedTicket();
   document.getElementById("drawer").hidden = !ticket;
@@ -610,6 +745,12 @@ document.body.addEventListener("click", (event) => {
     render();
     return;
   }
+  if (act === "layout") {
+    state.layout = target.dataset.layout === "board" ? "board" : "runs";
+    state.view = "pipelines";
+    render();
+    return;
+  }
   if (act === "close") {
     state.selected = null;
     render();
@@ -617,7 +758,6 @@ document.body.addEventListener("click", (event) => {
   }
   if (act === "open") {
     state.selected = target.dataset.id;
-    state.view = state.view === "board" || state.view === "verify" ? state.view : "board";
     render();
     return;
   }
@@ -637,7 +777,12 @@ document.body.addEventListener("click", (event) => {
     if (!window.confirm("重置会删掉这份演示工作区里的工单进度，并重新复制 splitbill。继续吗？")) return;
     return void mutate("/api/workspace/reset", {});
   }
-  if (act === "command") return void mutate(`/api/tickets/${encodeURIComponent(state.selected)}/actions`, { command: target.dataset.command });
+  if (act === "command") {
+    const id = target.dataset.id || state.selected;
+    if (!id) return;
+    state.selected = id;
+    return void mutate(`/api/tickets/${encodeURIComponent(id)}/actions`, { command: target.dataset.command });
+  }
   if (act === "tick") return void mutate("/api/routines/tick", { now: state.routineNow || undefined });
   if (act === "guard-preset") {
     const preset = GUARD_PRESETS[Number(target.dataset.index)];

@@ -179,6 +179,13 @@ describe("factory ui", () => {
       assert.match(script, /不自动合并/);
       assert.match(script, /测试守卫/);
       assert.match(script, /一键演示/);
+      assert.match(script, /流水线视图/);
+      assert.match(script, /十二列看板/);
+      assert.match(script, /门禁与安全/);
+      assert.match(script, /运行环境/);
+      assert.match(script, /调度与记忆/);
+      assert.match(script, /项目配置/);
+      assert.match(script, /待人工处理/);
       const style = await fetch(endpoint(ui, "/styles.css"));
       assert.equal(style.status, 200);
 
