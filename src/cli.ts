@@ -226,7 +226,7 @@ try {
     const catalogPath = option(args, "--catalog");
     const result = checkWpf(repo, catalogPath ? { catalogPath } : {});
     console.log(result.line);
-    console.log(JSON.stringify({ ok: result.ok, note: result.note, catalogKeys: result.catalogKeys, filesScanned: result.filesScanned, findings: result.findings }, null, 2));
+    console.log(JSON.stringify({ ok: result.ok, note: result.note, catalogKeys: result.catalogKeys, filesScanned: result.filesScanned, osgiUsed: result.osgiUsed, findings: result.findings }, null, 2));
     process.exit(result.exitCode);
   } else if (command === "demo") {
     console.log(runDemo(option(args, "--repo")));

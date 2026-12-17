@@ -58,6 +58,11 @@ describe("standards, languages, and design packs", () => {
     assert.deepEqual(skillNamesFor(["src/App.java", "pom.xml", "build.gradle.kts"]).sort(), ["lang-java"]);
     assert.deepEqual(skillNamesFor(["app/main.py", "pyproject.toml"]).sort(), ["lang-python"]);
     assert.deepEqual(skillNamesFor(["ui/index.html"]), ["ui-web"]);
+    assert.ok(skillNamesFor(["Plugins/Orders/Manifest.xml"]).includes("ui-wpf"));
+    const wpfSkill = loadSkillDocument(packageRoot(), "ui-wpf");
+    assert.match(wpfSkill?.body ?? "", /UIShell\.OSGi/);
+    assert.match(wpfSkill?.body ?? "", /IBundleActivator/);
+    assert.ok(wpfSkill?.globs.includes("**/Manifest.xml"));
     const skill = loadSkillDocument(packageRoot(), "lang-csharp");
     assert.equal(skill?.origin, "factory");
     assert.ok(skill?.globs.includes("**/*.cs"));
@@ -234,6 +239,7 @@ describe("standards ui", () => {
       const page = await fetch(`http://127.0.0.1:${ui.port}/app.js`).then((res) => res.text());
       assert.match(page, /规范与设计/);
       assert.match(page, /运行静态检查/);
+      assert.match(page, /UIShell\.OSGi/);
       const check = await fetch(`http://127.0.0.1:${ui.port}/api/wpf/check`, {
         method: "POST",
         headers: { "content-type": "application/json" },

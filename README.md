@@ -85,7 +85,7 @@ npm run typecheck
 
 设计包放在 `docs/designs/<slug>/spec.md`。前言里的 `target` 是 `backend`、`web` 或 `wpf`，并可以指向 OpenAPI、JSON Schema、SQL 和 `design.png`、`state-*.png`。工单正文写 `Design: docs/designs/<slug>`，或在工单前言写 `designPack`。计划批评者会核对这些验收条目；验证者把覆盖结果记成退出码，由 `judgeVerification` 读取。
 
-`wpf-catalog` 扫描资源字典，写出键名、类型、`TargetType` 和源文件。`wpf-check` 在 Linux、macOS、Windows 上检查硬编码颜色、目录里没有的资源键、代码隐藏里的业务逻辑，以及 Prism 的 `BindableBase` / `DelegateCommand` / `AutoWireViewModel`。通过时退出码 0，并打印 `FACTORY_GATES: status=GREEN`。它不启动 Windows 界面。真机画面仍要用 Windows Runner 加 FlaUI 或 WinAppDriver，写在计划的人工检查里。
+`wpf-catalog` 扫描资源字典，写出键名、类型、`TargetType` 和源文件。`wpf-check` 在 Linux、macOS、Windows 上检查硬编码颜色、目录里没有的资源键、代码隐藏里的业务逻辑，以及 Prism 的 `BindableBase` / `DelegateCommand` / `AutoWireViewModel`。仓库若引用 `UIShell.OSGi.dll`（csproj 的 `Reference`、`using UIShell.OSGi`，或 Bundle 形态的 `Manifest.xml`），再检查清单、`IBundleActivator` 的 `Start` / `Stop`，以及扩展点和视图是否对齐。纯 Prism 仓库不会因为没有插件清单而失败。通过时退出码 0，并打印 `FACTORY_GATES: status=GREEN`。它不启动 Windows 界面。真机画面仍要用 Windows Runner 加 FlaUI 或 WinAppDriver，写在计划的人工检查里。
 
 内置技能：`skills/lang-csharp`、`lang-cpp`、`lang-java`、`lang-python`、`ui-web`、`ui-wpf`。目标仓库 `.claude/skills/<name>/SKILL.md` 优先于工厂同名技能。没有 `package.json` 脚本时，`factory init` 会按识别到的语言写入 `dotnet`、`cmake`、`mvn` / `gradle` 或 `pytest` 门禁。
 

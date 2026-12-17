@@ -9,6 +9,7 @@ import { checkWpf, checkWpfSnippet } from "../src/wpf/check.ts";
 import { runNode, tempDir } from "./helpers.ts";
 
 const fixture = path.join(packageRoot(), "test", "fixtures", "wpf-prism");
+const osgiFixture = path.join(packageRoot(), "test", "fixtures", "wpf-osgi");
 const compliant = [
   "Views/OrderListView.xaml",
   "Views/OrderListView.xaml.cs",
@@ -64,6 +65,8 @@ describe("wpf unionres catalog and static check", () => {
     assert.ok(bad.some((item) => item.severity === "warning" && item.message.includes("RegisterForNavigation")));
     assert.equal(all.findings.some((item) => item.file.includes("OrderList")), false);
     assert.equal(all.findings.some((item) => item.file.startsWith("UnionRes/")), false);
+    assert.equal(all.osgiUsed, false);
+    assert.equal(all.findings.some((item) => item.rule === "osgi"), false);
   });
 
   test("a saved catalog is the key source, and a snippet can be checked alone", () => {
@@ -84,6 +87,40 @@ describe("wpf unionres catalog and static check", () => {
     assert.equal(snippet.ok, false);
     assert.ok(snippet.findings.some((item) => item.rule === "code-behind"));
     assert.ok(snippet.findings.some((item) => item.rule === "mvvm" && item.message.includes("BindableBase")));
+  });
+
+  test("UIShell.OSGi bundles are checked and plain Prism repos are not", () => {
+    const plain = checkWpf(fixture);
+    assert.equal(plain.osgiUsed, false);
+    const good = checkWpf(osgiFixture, {
+      include: [
+        "Views/OrderListView.xaml",
+        "Views/OrderListView.xaml.cs",
+        "ViewModels/OrderListViewModel.cs",
+        "Modules/OrdersModule.cs",
+        "Plugins/Orders/Manifest.xml",
+        "Plugins/Orders/OrdersActivator.cs",
+        "Plugins/Orders/Orders.csproj",
+      ],
+    });
+    assert.equal(good.osgiUsed, true);
+    assert.equal(good.ok, true, good.findings.map((item) => `${item.file}: ${item.message}`).join("\n"));
+    assert.equal(good.findings.length, 0);
+    const all = checkWpf(osgiFixture);
+    assert.equal(all.ok, false);
+    const broken = all.findings.filter((item) => item.file.includes("Plugins/Broken"));
+    const ill = all.findings.filter((item) => item.file.includes("Plugins/IllFormed"));
+    assert.ok(broken.some((item) => item.message.includes("SymbolicName")));
+    assert.ok(broken.some((item) => item.message.includes("Version")));
+    assert.ok(broken.some((item) => item.message.includes("IBundleActivator")));
+    assert.ok(broken.some((item) => item.message.includes("Stop(IBundleContext)")));
+    assert.ok(broken.some((item) => item.message.includes("MissingPoint")));
+    assert.ok(broken.some((item) => item.message.includes("MissingView")));
+    assert.ok(broken.some((item) => item.message.includes("UIShell.OSGi.dll") || item.message.includes("Reference")));
+    assert.ok(broken.some((item) => item.severity === "warning" && item.message.includes("创建视图")));
+    assert.ok(ill.some((item) => item.message.includes("不是合法 XML")));
+    assert.equal(all.findings.some((item) => item.file.includes("Plugins/Orders") && item.severity === "error"), false);
+    assert.equal(all.findings.some((item) => item.file.includes("OrderListView.xaml") && item.rule === "osgi"), false);
   });
 
   test("cli catalog and check speak FACTORY_GATES", () => {

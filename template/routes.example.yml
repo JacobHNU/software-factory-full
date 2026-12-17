@@ -7,6 +7,8 @@ routes:
     skill: lang-csharp
   - glob: "**/*.xaml"
     skill: ui-wpf
+  - glob: "**/Manifest.xml"
+    skill: ui-wpf
   - glob: "**/*.{cpp,cc,cxx,c,h,hpp}"
     skill: lang-cpp
   - glob: "**/*.java"

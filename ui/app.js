@@ -1012,7 +1012,7 @@ function standardsHtml(snap) {
   const wpfBanner = state.wpfResult ? `<div class="result ${state.wpfResult.ok ? "allow" : "block"}"><p>${escapeHtml(state.wpfResult.note || state.wpfResult.line || "")}</p><p class="mono">${escapeHtml(state.wpfResult.line || "")}</p></div>` : "";
   return `
     <h2>规范与设计</h2>
-    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 检查只看 XAML 和 C#，不需要 Windows 界面。</p>
+    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 检查覆盖 Prism、UnionRes，以及引用了 UIShell.OSGi.dll 的插件清单。不需要 Windows 界面。</p>
     <section class="panel"><h3>识别到的语言栈</h3><ul class="clean">${detected}</ul></section>
     <h3>语言与界面技能</h3>
     <div class="skill-list">${skills}</div>
@@ -1041,8 +1041,8 @@ function standardsHtml(snap) {
       </section>
     </div>
     <section class="panel">
-      <h3>WPF / UnionRes 静态检查</h3>
-      <p class="note">填仓库路径就检查那个目录。也可以只贴 XAML、代码隐藏或 ViewModel。两者都填时，用仓库里的资源目录核对片段里的键。</p>
+      <h3>WPF / Prism + UnionRes + UIShell.OSGi 静态检查</h3>
+      <p class="note">填仓库路径就检查那个目录。也可以只贴 XAML、代码隐藏或 ViewModel。两者都填时，用仓库里的资源目录核对片段里的键。只有工程引用了 UIShell.OSGi、代码里出现 using UIShell.OSGi，或存在 Bundle 形态的 Manifest.xml 时，才检查插件清单和 IBundleActivator。</p>
       <label class="field">仓库路径
         <input data-field="wpf-repo" value="${escapeHtml(state.wpfRepo)}" placeholder="${escapeHtml(snap.repo)}">
       </label>

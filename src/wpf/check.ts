@@ -2,8 +2,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { extractUnionResCatalog, isResourceDictionaryPath, resolveCatalog, type UnionResCatalog } from "./catalog.ts";
+import { inspectOsgi } from "./osgi.ts";
 
-export type WpfRule = "hardcoded-color" | "missing-resource" | "code-behind" | "mvvm";
+export type WpfRule = "hardcoded-color" | "missing-resource" | "code-behind" | "mvvm" | "osgi";
 
 export interface WpfFinding {
   rule: WpfRule;
@@ -21,6 +22,7 @@ export interface WpfCheckResult {
   catalogKeys: number;
   findings: WpfFinding[];
   note: string;
+  osgiUsed: boolean;
 }
 
 export interface WpfCheckOptions {
@@ -40,7 +42,9 @@ function walk(dir: string, rel: string, files: string[]): void {
     const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
     const abs = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(abs, nextRel, files);
-    else if (entry.isFile() && /\.(xaml|cs)$/.test(entry.name)) files.push(nextRel.replace(/\\/g, "/"));
+    else if (entry.isFile() && (/\.(xaml|cs|csproj)$/.test(entry.name) || /^manifest\.xml$/i.test(entry.name))) {
+      files.push(nextRel.replace(/\\/g, "/"));
+    }
   }
 }
 
@@ -301,10 +305,19 @@ export function checkWpf(repo: string, options: WpfCheckOptions = {}): WpfCheckR
       });
     }
   }
+  const osgi = inspectOsgi(root, allFiles);
+  const allow = options.include?.length
+    ? new Set(options.include.map((file) => file.replace(/\\/g, "/").replace(/^\.\//, "")))
+    : null;
+  for (const finding of osgi.findings) {
+    if (allow && !allow.has(finding.file)) continue;
+    findings.push(finding);
+  }
   const errors = findings.filter((item) => item.severity === "error").length;
   const gate = gateLine(errors, files.length);
+  const osgiNote = osgi.detection.used ? "已识别 UIShell.OSGi。" : "未使用 UIShell.OSGi。";
   const note = files.length
-    ? `扫描 ${files.length} 个文件，目录 ${keys.size} 个键，${errors} 个错误。`
+    ? `扫描 ${files.length} 个文件，目录 ${keys.size} 个键，${errors} 个错误。${osgiNote}`
     : "没有扫描到 XAML 或 C# 文件。";
   return {
     ok: gate.ok,
@@ -314,6 +327,7 @@ export function checkWpf(repo: string, options: WpfCheckOptions = {}): WpfCheckR
     catalogKeys: keys.size,
     findings,
     note,
+    osgiUsed: osgi.detection.used,
   };
 }
 

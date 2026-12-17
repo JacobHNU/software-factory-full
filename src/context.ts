@@ -52,6 +52,7 @@ export const UI_ROUTES: SkillRoute[] = [
   { glob: "**/*.xaml", skill: "ui-wpf", source: "builtin" },
   { glob: "**/*.xaml.cs", skill: "ui-wpf", source: "builtin" },
   { glob: "**/*ViewModel.cs", skill: "ui-wpf", source: "builtin" },
+  { glob: "**/Manifest.xml", skill: "ui-wpf", source: "builtin" },
   { glob: "**/*.html", skill: "ui-web", source: "builtin" },
   { glob: "**/*.css", skill: "ui-web", source: "builtin" },
   { glob: "**/*.tsx", skill: "ui-web", source: "builtin" },

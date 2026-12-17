@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Bundle xmlns="urn:uiosp-bundle-manifest-2.0" Name="Orders" SymbolicName="Demo.Orders" Version="1.0.0.0" InitializedState="Active">
+  <Activator Type="Demo.Plugins.Orders.OrdersActivator" Policy="Immediate"/>
+  <Runtime>
+    <Assembly Path="Orders.dll" Share="false"/>
+  </Runtime>
+  <Extension Point="UIShell.WpfShell.Navigation">
+    <NavigationItem Header="订单" Assembly="Orders" ClassName="Demo.Views.OrderListView"/>
+  </Extension>
+  <ExtensionPoint Path="Demo.Orders.Panels"/>
+</Bundle>
