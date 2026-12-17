@@ -989,7 +989,15 @@ function standardsHtml(snap) {
       <p>文件：${skill.globs.map((glob) => `<code>${escapeHtml(glob)}</code>`).join(" ") || "（技能未声明 glob）"}</p>
       <p>建议门禁：${skill.recommendedGates.map((gate) => `<code>${escapeHtml(gate)}</code>`).join(" ") || "（无）"}</p>
     </article>`).join("") || `<p class="note">没有语言或界面技能。</p>`;
-  const detected = (standards.detected ?? []).map((item) => `<li>${escapeHtml(item.id)}：${item.evidence.map((file) => `<code>${escapeHtml(file)}</code>`).join("、")}</li>`).join("") || "<li>这个仓库没有识别出 C#、C++、Java 或 Python。</li>";
+  const detected = (standards.detected ?? []).map((item) => {
+    const files = item.evidence.map((file) => `<code>${escapeHtml(file)}</code>`).join("、");
+    const title = item.flavor === "netfx"
+      ? `.NET Framework ${item.framework || "4.x"}（MSBuild / Windows）`
+      : item.flavor === "sdk"
+        ? "SDK 风格 .NET"
+        : item.id;
+    return `<li>${escapeHtml(title)}：${files}</li>`;
+  }).join("") || "<li>这个仓库没有识别出 C#、C++、Java 或 Python。</li>";
   const routes = (standards.routes ?? []).map((route) => `<tr><td><code>${escapeHtml(route.glob)}</code></td><td>${escapeHtml(route.skill ?? (route.protected ? "受保护" : "无"))}</td><td>${escapeHtml(route.source)}</td></tr>`).join("");
   const lessons = (standards.lessons ?? []).map((lesson) => `<article class="skill"><h3>${escapeHtml(lesson.heading)}</h3><p>${escapeHtml(lesson.body)}</p></article>`).join("") || `<p class="note">还没有团队经验。下面可以加一条，分诊和计划会读到。</p>`;
   const designs = (standards.designs ?? []).map((pack) => {
@@ -1012,7 +1020,7 @@ function standardsHtml(snap) {
   const wpfBanner = state.wpfResult ? `<div class="result ${state.wpfResult.ok ? "allow" : "block"}"><p>${escapeHtml(state.wpfResult.note || state.wpfResult.line || "")}</p><p class="mono">${escapeHtml(state.wpfResult.line || "")}</p></div>` : "";
   return `
     <h2>规范与设计</h2>
-    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 检查覆盖 Prism、UnionRes，以及引用了 UIShell.OSGi.dll 的插件清单。不需要 Windows 界面。</p>
+    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 静态检查覆盖 Prism、UnionRes 和 UIShell.OSGi。SDK 风格工程用 dotnet；.NET Framework 4.7.2 用 MSBuild，并在 Windows runner 上打包。</p>
     <section class="panel"><h3>识别到的语言栈</h3><ul class="clean">${detected}</ul></section>
     <h3>语言与界面技能</h3>
     <div class="skill-list">${skills}</div>
@@ -1042,7 +1050,7 @@ function standardsHtml(snap) {
     </div>
     <section class="panel">
       <h3>WPF / Prism + UnionRes + UIShell.OSGi 静态检查</h3>
-      <p class="note">填仓库路径就检查那个目录。也可以只贴 XAML、代码隐藏或 ViewModel。两者都填时，用仓库里的资源目录核对片段里的键。只有工程引用了 UIShell.OSGi、代码里出现 using UIShell.OSGi，或存在 Bundle 形态的 Manifest.xml 时，才检查插件清单和 IBundleActivator。</p>
+      <p class="note">填仓库路径就检查那个目录。也可以只贴 XAML、代码隐藏或 ViewModel。两者都填时，用仓库里的资源目录核对片段里的键。只有工程引用了 UIShell.OSGi、代码里出现 using UIShell.OSGi，或存在 Bundle 形态的 Manifest.xml 时，才检查插件清单和 IBundleActivator。这条静态检查在 Linux 和 Windows 上都能跑。.NET Framework 4.7.2 的 nuget / msbuild / vstest 只在 Windows runner 上执行。</p>
       <label class="field">仓库路径
         <input data-field="wpf-repo" value="${escapeHtml(state.wpfRepo)}" placeholder="${escapeHtml(snap.repo)}">
       </label>

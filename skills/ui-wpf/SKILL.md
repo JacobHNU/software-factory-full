@@ -11,6 +11,9 @@ languages:
   - wpf
 recommended_gates:
   - factory wpf-check --repo .
+  - nuget restore
+  - msbuild /p:Configuration=Release /t:Rebuild /m
+  - vstest.console.exe
 ---
 
 # WPF（Prism + UnionRes + UIShell.OSGi）
@@ -75,6 +78,16 @@ public class OrdersActivator : IBundleActivator
 ```
 
 宿主用 `BundleRuntime` 启动容器。页面工程不写启动代码。
+
+## .NET Framework 4.7.2
+
+演示和插件工程目标是 `v4.7.2`，不是 `net8.0-windows`。
+
+- 工程文件使用 `<Project ToolsVersion="15.0">` 和 `<TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>`。没有 `<LangVersion>` 时按 C# 7.3 写。
+- `UIShell.OSGi.dll` 用 `packages.config` 或 `<Reference Include="UIShell.OSGi"><HintPath>...\UIShell.OSGi.dll</HintPath></Reference>`。每个插件的 `Manifest.xml` 设 `<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>`，否则 Bundle 扫描不到清单。
+- 绑定重定向写在 `App.config`。Prism 和 UIShell 版本不一致时，先改重定向再改代码。
+- Windows 上的顺序是 `nuget restore`、`msbuild ... /p:Configuration=Release /t:Rebuild /m`、有测试程序集再跑 `vstest.console.exe`。流水线模板是 `template/workflows/wpf-netfx472-windows.yml`，跑在 `windows-latest`。
+- `factory wpf-check` 不代替 MSBuild。它在 Linux 和 Windows 上检查 XAML、UnionRes 和 OSGi 清单；真正的 `.exe` 只在 Windows runner 上产生。
 
 ## 验证
 

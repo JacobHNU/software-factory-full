@@ -31,8 +31,13 @@ export function initRepo(repo: string, options: { gates?: GateSpec[]; force?: bo
     if (fromPackage.length) gates = fromPackage;
   }
   if (!gates) {
-    const detected = gatesForDetected(detectLanguages(resolved));
+    const languages = detectLanguages(resolved);
+    const detected = gatesForDetected(languages);
     gates = detected.length ? detected : [{ name: "true", cmd: "true", required: true }];
+    const netfx = languages.find((item) => item.flavor === "netfx");
+    if (netfx) {
+      config.upstreamNote = `识别为 .NET Framework ${netfx.framework ?? "4.x"}。nuget、msbuild、vstest 需要 Windows runner（template/workflows/wpf-netfx472-windows.yml）。factory wpf-check 在 Linux、macOS、Windows 上都会跑。`;
+    }
   }
   config.gates = gates;
   const dest = path.join(runnerDir(resolved), "runner.json");

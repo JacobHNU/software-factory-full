@@ -18,6 +18,7 @@ import { startUiServer } from "./ui/server.ts";
 import { prepareDemoWorkspace } from "./ui/workspace.ts";
 import { ensureDir } from "./util.ts";
 import { extractUnionResCatalog } from "./wpf/catalog.ts";
+import { isNetFxGate, runNetFxHost } from "./netfx.ts";
 import { checkWpf } from "./wpf/check.ts";
 
 function option(args: string[], name: string): string | undefined {
@@ -57,12 +58,14 @@ function help(): void {
   factory design-check --repo <app> [--ticket <id>]
   factory wpf-catalog --repo <app> [--out <unionres-catalog.json>]
   factory wpf-check --repo <app> [--catalog <unionres-catalog.json>]
+  factory netfx-host nuget-restore|msbuild|vstest --repo <app>
   factory demo
   factory ui [--repo <app>] [--port 4173] [--host 127.0.0.1]
 
 没有模型密钥时，流水线使用内置的确定性智能体，并真正执行门禁命令。
 打开 GitHub PR 需要 gh 登录，本程序默认不调用 gh，也不自动合并。
-wpf-check 在 Linux、macOS、Windows 上做静态检查，不需要 Windows 界面。`);
+wpf-check 在 Linux、macOS、Windows 上做静态检查，不需要 Windows 界面。
+.NET Framework 4.7.2 的 nuget / msbuild / vstest 只在 Windows 上执行；其它系统会说明需要 Windows runner。`);
 }
 
 function positional(args: string[]): string[] {
@@ -228,6 +231,13 @@ try {
     console.log(result.line);
     console.log(JSON.stringify({ ok: result.ok, note: result.note, catalogKeys: result.catalogKeys, filesScanned: result.filesScanned, osgiUsed: result.osgiUsed, findings: result.findings }, null, 2));
     process.exit(result.exitCode);
+  } else if (command === "netfx-host") {
+    const gate = positional(args)[0] ?? "";
+    if (!isNetFxGate(gate)) throw new Error("try: factory netfx-host nuget-restore|msbuild|vstest --repo <app>");
+    const repo = requireRepo(args);
+    const hosted = runNetFxHost(repo, gate);
+    console.log(hosted.message);
+    if (hosted.exitCode !== 0) process.exit(hosted.exitCode);
   } else if (command === "demo") {
     console.log(runDemo(option(args, "--repo")));
   } else if (command === "ui") {

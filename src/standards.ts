@@ -24,7 +24,7 @@ export interface StandardsSnapshot {
   skills: StandardsSkill[];
   lessons: { heading: string; body: string }[];
   designs: DesignPack[];
-  detected: { id: string; evidence: string[] }[];
+  detected: { id: string; flavor: "sdk" | "netfx" | null; framework: string | null; evidence: string[] }[];
   lessonsFile: string;
 }
 
@@ -70,7 +70,12 @@ export function standardsSnapshot(repo: string, factoryRoot = packageRoot()): St
     skills,
     lessons: lessonEntries(fs.existsSync(lessonsPath(repo)) ? fs.readFileSync(lessonsPath(repo), "utf8") : ""),
     designs: loadDesignPacks(repo),
-    detected: detected.map((item) => ({ id: item.id, evidence: item.evidence })),
+    detected: detected.map((item) => ({
+      id: item.id,
+      flavor: item.flavor ?? null,
+      framework: item.framework ?? null,
+      evidence: item.evidence,
+    })),
     lessonsFile: path.relative(repo, lessonsPath(repo)).replace(/\\/g, "/"),
   };
 }

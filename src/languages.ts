@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+import { classifyCSharp, netfxGateSpecs, sdkCSharpGates } from "./netfx.ts";
 import type { GateSpec } from "./types.ts";
 
 export type LanguageId = "csharp" | "cpp" | "java" | "python";
 
 export interface DetectedLanguage {
   id: LanguageId;
+  flavor?: "sdk" | "netfx" | null;
+  framework?: string | null;
   evidence: string[];
   gates: GateSpec[];
 }
@@ -34,12 +37,7 @@ function has(files: readonly string[], pred: (file: string) => boolean): string[
 }
 
 export function gatesForLanguage(id: LanguageId, evidence: readonly string[]): GateSpec[] {
-  if (id === "csharp") {
-    return [
-      { name: "dotnet-build", cmd: "dotnet build --nologo", required: true },
-      { name: "dotnet-test", cmd: "dotnet test --nologo", required: true },
-    ];
-  }
+  if (id === "csharp") return sdkCSharpGates();
   if (id === "cpp") {
     return [
       { name: "cmake-configure", cmd: "cmake -S . -B build", required: true },
@@ -67,7 +65,7 @@ export function detectLanguages(repo: string): DetectedLanguage[] {
   const files: string[] = [];
   walk(repo, "", files, 0);
   const found: DetectedLanguage[] = [];
-  const csharp = has(files, (file) => /\.(cs|csproj|sln|xaml)$/.test(file));
+  const csharp = classifyCSharp(repo, files);
   const cpp = has(files, (file) => /\.(c|cpp|cc|cxx|h|hpp)$/.test(file) || /(^|\/)CMakeLists\.txt$/.test(file));
   const java = has(files, (file) => /\.java$/.test(file) || /(^|\/)pom\.xml$/.test(file) || /(^|\/)build\.gradle(\.kts)?$/.test(file));
   const python = has(files, (file) => /\.py$/.test(file) || /(^|\/)pyproject\.toml$/.test(file) || /(^|\/)requirements\.txt$/.test(file));
@@ -75,7 +73,15 @@ export function detectLanguages(repo: string): DetectedLanguage[] {
     if (!evidence.length) return;
     found.push({ id, evidence, gates: gatesForLanguage(id, evidence) });
   };
-  push("csharp", csharp);
+  if (csharp) {
+    found.push({
+      id: "csharp",
+      flavor: csharp.flavor,
+      framework: csharp.framework,
+      evidence: csharp.evidence,
+      gates: csharp.netfx ? netfxGateSpecs(csharp.netfx, process.platform) : sdkCSharpGates(),
+    });
+  }
   push("cpp", cpp);
   push("java", java);
   push("python", python);

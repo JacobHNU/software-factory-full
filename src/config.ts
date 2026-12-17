@@ -47,6 +47,13 @@ export const LANGUAGE_TOOLS = [
   "mypy",
   "pyright",
   "python",
+  "nuget",
+  "msbuild",
+  "vstest.console.exe",
+  "vstest",
+  "nunit3-console",
+  "xunit.console",
+  "factory",
 ];
 
 export const DEFAULT_ALLOW = ["bun", "make", "bash", "node", "git", "true", "python3", ...LANGUAGE_TOOLS];
