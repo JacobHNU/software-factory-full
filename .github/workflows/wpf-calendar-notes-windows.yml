@@ -1,0 +1,79 @@
+name: wpf-calendar-notes
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "examples/wpf-calendar-notes/**"
+      - ".github/workflows/wpf-calendar-notes-windows.yml"
+  pull_request:
+    paths:
+      - "examples/wpf-calendar-notes/**"
+      - ".github/workflows/wpf-calendar-notes-windows.yml"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: nuget/setup-nuget@v2
+
+      - name: NuGet restore
+        shell: pwsh
+        working-directory: examples/wpf-calendar-notes
+        run: nuget restore CalendarNotes.sln
+
+      - name: MSBuild Release (.NET Framework 4.7.2)
+        shell: pwsh
+        working-directory: examples/wpf-calendar-notes
+        run: msbuild CalendarNotes.sln /p:Configuration=Release /t:Rebuild /m
+
+      - name: Require CalendarNotes.Shell.exe
+        shell: pwsh
+        working-directory: examples/wpf-calendar-notes
+        run: |
+          $exe = Get-ChildItem -Recurse -File -Filter CalendarNotes.Shell.exe |
+            Where-Object { $_.FullName -match '\\bin\\Release\\' -and $_.FullName -notmatch '\\obj\\' }
+          if (-not $exe) { Write-Error "CalendarNotes.Shell.exe was not produced."; exit 1 }
+          $manifest = Get-ChildItem -Recurse -File -Filter Manifest.xml |
+            Where-Object { $_.FullName -match '\\bin\\Release\\' -and $_.FullName -notmatch '\\obj\\' }
+          if (-not $manifest) { Write-Error "Manifest.xml was not copied to the Release output."; exit 1 }
+          Write-Host "Built $($exe.FullName)"
+
+      - name: VSTest
+        shell: pwsh
+        working-directory: examples/wpf-calendar-notes
+        run: |
+          $dll = Get-ChildItem -Recurse -File -Filter CalendarNotes.Tests.dll |
+            Where-Object { $_.FullName -match '\\bin\\Release\\' -and $_.FullName -notmatch '\\obj\\' } |
+            Select-Object -First 1
+          if (-not $dll) { Write-Error "CalendarNotes.Tests.dll was not produced."; exit 1 }
+          $vstest = Get-ChildItem "C:\Program Files\Microsoft Visual Studio","C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Filter vstest.console.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $vstest) { Write-Error "vstest.console.exe was not found."; exit 1 }
+          & $vstest.FullName $dll.FullName
+
+      - name: factory wpf-check and design-check
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash bin/factory wpf-check --repo examples/wpf-calendar-notes
+          bash bin/factory design-check --repo examples/wpf-calendar-notes
+
+      - name: Upload Windows WPF artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-notes-netfx472
+          if-no-files-found: error
+          path: |
+            examples/wpf-calendar-notes/src/CalendarNotes.Shell/bin/Release/CalendarNotes.Shell.exe
+            examples/wpf-calendar-notes/src/CalendarNotes.Shell/bin/Release/*.dll
+            examples/wpf-calendar-notes/src/CalendarNotes.Shell/bin/Release/Manifest.xml
+            examples/wpf-calendar-notes/src/CalendarNotes.Tests/bin/Release/CalendarNotes.Tests.dll

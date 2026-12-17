@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Bundle xmlns="urn:uiosp-bundle-manifest-2.0" Name="CalendarNotes" SymbolicName="CalendarNotes.Plugin" Version="1.0.0.0">
+  <Activator Type="CalendarNotes.Plugin.CalendarNotesActivator" Policy="Immediate"/>
+  <Runtime>
+    <Assembly Path="CalendarNotes.Plugin.dll" Share="false"/>
+  </Runtime>
+  <ExtensionPoint Path="CalendarNotes.Plugin.View"/>
+  <Extension Point="CalendarNotes.Plugin.View">
+    <View Class="CalendarNotes.Plugin.Views.CalendarNotesView"/>
+  </Extension>
+</Bundle>

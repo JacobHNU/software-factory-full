@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-17T12:14:43.387Z",
+  "entries": [
+    {
+      "key": "Brush.Accent",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.AccentSoft",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Card",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Danger",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Ink",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Line",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Muted",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.NoteDot",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.OnAccent",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Surface",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Today",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Brush.Window",
+      "type": "SolidColorBrush",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Accent",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.AccentSoft",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Card",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Danger",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Ink",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Line",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Muted",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.NoteDot",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.OnAccent",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Surface",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Today",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Color.Window",
+      "type": "Color",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Font.Size.Body",
+      "type": "Double",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Font.Size.Caption",
+      "type": "Double",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Font.Size.Section",
+      "type": "Double",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Font.Size.Title",
+      "type": "Double",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Font.Ui",
+      "type": "FontFamily",
+      "targetType": null,
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Button.Danger",
+      "type": "Style",
+      "targetType": "Button",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Button.Primary",
+      "type": "Style",
+      "targetType": "Button",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Button.Secondary",
+      "type": "Style",
+      "targetType": "Button",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Calendar",
+      "type": "Style",
+      "targetType": "Calendar",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Card",
+      "type": "Style",
+      "targetType": "Border",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.ListBox",
+      "type": "Style",
+      "targetType": "ListBox",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Text.Body",
+      "type": "Style",
+      "targetType": "TextBlock",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Text.Caption",
+      "type": "Style",
+      "targetType": "TextBlock",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Text.Section",
+      "type": "Style",
+      "targetType": "TextBlock",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Text.Title",
+      "type": "Style",
+      "targetType": "TextBlock",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.TextBox.Field",
+      "type": "Style",
+      "targetType": "TextBox",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.TitleBar",
+      "type": "Style",
+      "targetType": "Border",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    },
+    {
+      "key": "Style.Window",
+      "type": "Style",
+      "targetType": "Window",
+      "source": "src/UnionRes/Themes/UnionRes.xaml"
+    }
+  ]
+}

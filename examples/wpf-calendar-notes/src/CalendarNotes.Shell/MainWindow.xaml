@@ -1,0 +1,22 @@
+<Window x:Class="CalendarNotes.Shell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:prism="http://prismlibrary.com/"
+        prism:ViewModelLocator.AutoWireViewModel="True"
+        Title="{Binding Title}"
+        Height="720"
+        Width="1120"
+        MinHeight="640"
+        MinWidth="960"
+        WindowStartupLocation="CenterScreen"
+        Style="{DynamicResource Style.Window}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Style="{StaticResource Style.TitleBar}">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource Style.Text.Title}"/>
+        <TextBlock Text="按日期记录。日历在左，记事本在右。" Style="{StaticResource Style.Text.Caption}" Margin="0,4,0,0"/>
+      </StackPanel>
+    </Border>
+    <ContentControl prism:RegionManager.RegionName="MainRegion"/>
+  </DockPanel>
+</Window>

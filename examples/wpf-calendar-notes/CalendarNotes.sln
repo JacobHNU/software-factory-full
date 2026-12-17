@@ -1,0 +1,45 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UIShell.OSGi", "src\UIShell.OSGi\UIShell.OSGi.csproj", "{6F0A1B2C-3D4E-4F50-8A61-71B82C93D4E5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnionRes", "src\UnionRes\UnionRes.csproj", "{7A1B2C3D-4E5F-4061-9B72-82C93D4E5F60}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalendarNotes.Plugin", "src\CalendarNotes.Plugin\CalendarNotes.Plugin.csproj", "{8B2C3D4E-5F60-4172-8C83-93D4E5F60718}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalendarNotes.Shell", "src\CalendarNotes.Shell\CalendarNotes.Shell.csproj", "{9C3D4E5F-6071-4283-9D94-A4E5F6071829}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalendarNotes.Tests", "src\CalendarNotes.Tests\CalendarNotes.Tests.csproj", "{AD4E5F60-7182-4394-8EA5-B5F60718293A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6F0A1B2C-3D4E-4F50-8A61-71B82C93D4E5}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+		{6F0A1B2C-3D4E-4F50-8A61-71B82C93D4E5}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+		{6F0A1B2C-3D4E-4F50-8A61-71B82C93D4E5}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+		{6F0A1B2C-3D4E-4F50-8A61-71B82C93D4E5}.Release|Any CPU.Build.0 = Release|AnyCPU
+		{7A1B2C3D-4E5F-4061-9B72-82C93D4E5F60}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+		{7A1B2C3D-4E5F-4061-9B72-82C93D4E5F60}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+		{7A1B2C3D-4E5F-4061-9B72-82C93D4E5F60}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+		{7A1B2C3D-4E5F-4061-9B72-82C93D4E5F60}.Release|Any CPU.Build.0 = Release|AnyCPU
+		{8B2C3D4E-5F60-4172-8C83-93D4E5F60718}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+		{8B2C3D4E-5F60-4172-8C83-93D4E5F60718}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+		{8B2C3D4E-5F60-4172-8C83-93D4E5F60718}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+		{8B2C3D4E-5F60-4172-8C83-93D4E5F60718}.Release|Any CPU.Build.0 = Release|AnyCPU
+		{9C3D4E5F-6071-4283-9D94-A4E5F6071829}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+		{9C3D4E5F-6071-4283-9D94-A4E5F6071829}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+		{9C3D4E5F-6071-4283-9D94-A4E5F6071829}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+		{9C3D4E5F-6071-4283-9D94-A4E5F6071829}.Release|Any CPU.Build.0 = Release|AnyCPU
+		{AD4E5F60-7182-4394-8EA5-B5F60718293A}.Debug|Any CPU.ActiveCfg = Debug|AnyCPU
+		{AD4E5F60-7182-4394-8EA5-B5F60718293A}.Debug|Any CPU.Build.0 = Debug|AnyCPU
+		{AD4E5F60-7182-4394-8EA5-B5F60718293A}.Release|Any CPU.ActiveCfg = Release|AnyCPU
+		{AD4E5F60-7182-4394-8EA5-B5F60718293A}.Release|Any CPU.Build.0 = Release|AnyCPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal
