@@ -1,0 +1,11 @@
+# 日历记事本页面
+
+routes:
+  - glob: "**/*.xaml"
+    skill: ui-wpf
+  - glob: "**/*.cs"
+    skill: lang-csharp
+  - glob: "**/Manifest.xml"
+    skill: ui-wpf
+  - glob: "docs/designs/**"
+    skill: ui-wpf
