@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Bundle Name="Broken" Version="">
+  <Activator Type="Demo.Plugins.Broken.HalfActivator"/>
+  <Runtime>
+    <Assembly Path=""/>
+  </Runtime>
+  <Extension Point="MissingPoint">
+    <NavigationItem ClassName="Demo.Views.MissingView"/>
+  </Extension>
+  <ExtensionPoint Path="LocalPanels"/>
+</Bundle>

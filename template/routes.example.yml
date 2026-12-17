@@ -1,0 +1,22 @@
+# 复制到目标仓库的 .factory/routes.yml。
+# 缺省时工厂使用内置路由。这里的 glob 会覆盖同名内置项，其余内置项仍然生效。
+# protected 会并进受保护路径，不能拿掉 .claude、.agents、.factory、.github、src/auth。
+
+routes:
+  - glob: "**/*.cs"
+    skill: lang-csharp
+  - glob: "**/*.xaml"
+    skill: ui-wpf
+  - glob: "**/Manifest.xml"
+    skill: ui-wpf
+  - glob: "**/*.{cpp,cc,cxx,c,h,hpp}"
+    skill: lang-cpp
+  - glob: "**/*.java"
+    skill: lang-java
+  - glob: "**/*.py"
+    skill: lang-python
+  - glob: "src/billing/**"
+    skill: handling-money
+
+protected:
+  - "src/billing/secrets/**"

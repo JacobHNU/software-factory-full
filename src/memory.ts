@@ -21,6 +21,38 @@ export function lessonHeadings(markdown: string): string[] {
     .map((line) => line.slice(3).trim());
 }
 
+export function lessonEntries(markdown: string): { heading: string; body: string }[] {
+  const entries: { heading: string; body: string }[] = [];
+  let heading = "";
+  let body: string[] = [];
+  const flush = (): void => {
+    if (!heading) return;
+    entries.push({ heading, body: body.join("\n").trim() });
+    heading = "";
+    body = [];
+  };
+  for (const line of markdown.split(/\r?\n/)) {
+    if (line.startsWith("## ")) {
+      flush();
+      heading = line.slice(3).trim();
+      continue;
+    }
+    if (heading) body.push(line);
+  }
+  flush();
+  return entries;
+}
+
+export function importLessons(repo: string, markdown: string): { added: string[]; skipped: string[] } {
+  const added: string[] = [];
+  const skipped: string[] = [];
+  for (const entry of lessonEntries(markdown)) {
+    if (appendCustomLesson(repo, entry.heading, entry.body)) added.push(entry.heading);
+    else skipped.push(entry.heading);
+  }
+  return { added, skipped };
+}
+
 export function lessonBody(ticket: Ticket): string {
   if (ticket.paths.some((file) => file.includes("src/money"))) {
     return "Uneven splits must hand leftover cents to the earliest members in order. check-cents fails on 1000/3 until splitCents distributes the remainder. Unit tests that only split even amounts stay green either way.";

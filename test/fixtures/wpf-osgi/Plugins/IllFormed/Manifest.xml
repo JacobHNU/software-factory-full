@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Bundle Name="IllFormed" SymbolicName="Demo.IllFormed" Version="1.0.0">
+  <Activator Type="Demo.Plugins.IllFormed.Missing">
+</Bundle>

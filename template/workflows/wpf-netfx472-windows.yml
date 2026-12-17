@@ -1,0 +1,71 @@
+# 复制到目标仓库的 .github/workflows/wpf-netfx472-windows.yml。
+# 构建 .NET Framework 4.7.2 的 WPF（Prism + UnionRes + UIShell.OSGi）。
+# nuget / msbuild / vstest 只在 windows-latest 上执行。factory wpf-check 需要 PATH 里有 factory（Node.js 22+）。
+
+name: wpf-netfx472
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: nuget/setup-nuget@v2
+
+      - name: NuGet restore
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -File -Filter *.sln | Select-Object -First 1
+          if ($sln) { nuget restore $sln.FullName }
+          else { nuget restore }
+
+      - name: MSBuild Release (.NET Framework 4.7.2)
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -File -Filter *.sln | Select-Object -First 1
+          $target = if ($sln) { $sln.FullName } else { "." }
+          msbuild $target /p:Configuration=Release /t:Rebuild /m
+
+      - name: VSTest
+        shell: pwsh
+        run: |
+          $dlls = Get-ChildItem -Recurse -File -Include *Tests.dll,*Test.dll |
+            Where-Object { $_.FullName -match '\\bin\\Release\\' -and $_.FullName -notmatch '\\obj\\' }
+          if (-not $dlls) {
+            Write-Host "No Release test assemblies."
+            exit 0
+          }
+          $vstest = Get-ChildItem "C:\Program Files\Microsoft Visual Studio","C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Filter vstest.console.exe -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $vstest) { Write-Error "vstest.console.exe was not found."; exit 1 }
+          & $vstest.FullName @($dlls.FullName)
+
+      - name: WPF static check
+        shell: pwsh
+        run: |
+          if (Get-Command factory -ErrorAction SilentlyContinue) {
+            factory wpf-check --repo .
+          } else {
+            Write-Error "factory is not on PATH. Install the software-factory CLI (Node.js 22+) before this step."
+            exit 1
+          }
+
+      - name: Upload Windows WPF artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpf-netfx472
+          if-no-files-found: warn
+          path: |
+            **/bin/Release/**/*.exe
+            **/bin/Release/**/*.dll
+            **/bin/Release/**/Manifest.xml

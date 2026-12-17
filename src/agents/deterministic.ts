@@ -166,6 +166,19 @@ function buildWrites(request: AgentRequest): AgentResponse {
   return { ok: true, notes: ["deterministic build"], writes, claimedGreen: true };
 }
 
+function applyDesignAcceptance(request: AgentRequest, plan: Plan): Plan {
+  const designs = request.designs ?? [];
+  if (!designs.length) return plan;
+  const acceptance = plan.acceptance.map((item) => ({ ...item }));
+  for (const design of designs) {
+    for (const item of design.acceptance) {
+      if (acceptance.some((check) => check.id === item.id || check.text.includes(item.text))) continue;
+      acceptance.push({ id: item.id, text: item.text, command: "true", expectExit: 0 });
+    }
+  }
+  return { ...plan, acceptance };
+}
+
 export function runDeterministic(role: string, request: AgentRequest): AgentResponse {
   if (role === "triage") {
     return {
@@ -177,7 +190,7 @@ export function runDeterministic(role: string, request: AgentRequest): AgentResp
     };
   }
   if (role === "plan") {
-    return { ok: true, notes: ["deterministic plan"], plan: planFor(request) };
+    return { ok: true, notes: ["deterministic plan"], plan: applyDesignAcceptance(request, planFor(request)) };
   }
   if (role === "build") return buildWrites(request);
   return { ok: false, notes: [`deterministic agent has no role ${role}`] };

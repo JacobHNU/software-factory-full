@@ -6,6 +6,8 @@ import { STATUS_COLUMNS } from "../dashboard.ts";
 import { readPause } from "../commands.ts";
 import { loadRunner, runnerDir, type RunnerConfig } from "../config.ts";
 import { skillNamesFor, routesFor } from "../context.ts";
+import { standardsSnapshot, type StandardsSnapshot } from "../standards.ts";
+import { splitFrontmatter } from "../yaml.ts";
 import { git } from "../exec.ts";
 import { lessonHeadings, readLessons } from "../memory.ts";
 import { RunPool } from "../pool.ts";
@@ -73,6 +75,7 @@ export interface UiSnapshot {
   checklists: Record<string, string[]>;
   routines: { name: string; everySeconds: number; action: string; lastRun: string | null }[];
   lessons: { markdown: string; headings: string[] };
+  standards: StandardsSnapshot;
   health: { bun: boolean; nodeModules: boolean; hasIssues: boolean };
   platform: PlatformView;
 }
@@ -108,9 +111,11 @@ function skillKind(name: string): "stage" | "domain" {
 
 function skillMeta(file: string, origin: SkillMeta["origin"]): SkillMeta {
   const name = path.basename(path.dirname(file));
-  const text = fs.readFileSync(file, "utf8");
+  const parsed = splitFrontmatter(fs.readFileSync(file, "utf8"));
+  const text = parsed.body;
+  const described = typeof parsed.data.description === "string" ? parsed.data.description.trim() : "";
   const title = text.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? name;
-  const summary = text
+  const summary = described || text
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#") && !line.startsWith("```"))
@@ -172,15 +177,15 @@ function limitsFor(ticket: Ticket, workflows: UiSnapshot["workflows"]): { questi
   return { questions: found.questions, rejects: found.rejects };
 }
 
-function presentTicket(ticket: Ticket, workflows: UiSnapshot["workflows"]): TicketView {
+function presentTicket(ticket: Ticket, workflows: UiSnapshot["workflows"], repo: string): TicketView {
   const paths = ticket.plan?.files?.length ? ticket.plan.files : ticket.paths;
   let reportMarkdown: string | null = null;
   if (ticket.reportPath && fs.existsSync(ticket.reportPath)) reportMarkdown = fs.readFileSync(ticket.reportPath, "utf8");
   return {
     ...ticket,
     commands: commandOffers(ticket.state),
-    domainSkillNames: skillNamesFor(paths),
-    skillRoutes: routesFor(paths).map((route) => ({ glob: route.glob, skill: route.skill, protected: Boolean(route.protected) })),
+    domainSkillNames: skillNamesFor(paths, repo),
+    skillRoutes: routesFor(paths, repo).map((route) => ({ glob: route.glob, skill: route.skill, protected: Boolean(route.protected) })),
     stageSkill: stageSkillFor(ticket.state),
     limits: limitsFor(ticket, workflows),
     reportMarkdown,
@@ -259,7 +264,7 @@ export function buildSnapshot(repo: string, options: { managedDemo?: boolean } =
     initError = error instanceof Error ? error.message : String(error);
   }
   const workflows = loadWorkflowViews();
-  const tickets = listTickets(resolved).map((ticket) => presentTicket(ticket, workflows));
+  const tickets = listTickets(resolved).map((ticket) => presentTicket(ticket, workflows, resolved));
   const lessons = readLessons(resolved);
   const routineState = readRoutineState(resolved);
   const poolLimit = config?.concurrency ?? 3;
@@ -297,6 +302,7 @@ export function buildSnapshot(repo: string, options: { managedDemo?: boolean } =
       lastRun: routineState[routine.name] ?? null,
     })),
     lessons: { markdown: lessons, headings: lessonHeadings(lessons) },
+    standards: standardsSnapshot(resolved),
     platform: buildPlatform(resolved),
     health: {
       bun: bunOnPath(),

@@ -1,0 +1,10 @@
+<UserControl x:Class="Demo.Views.OrderListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:prism="http://prismlibrary.com/"
+             prism:ViewModelLocator.AutoWireViewModel="True">
+  <DockPanel Background="{StaticResource Brush.Surface}">
+    <TextBlock Text="{Binding Title}" Foreground="{StaticResource Brush.Accent}"/>
+    <Button Command="{Binding RefreshCommand}" Content="刷新"/>
+  </DockPanel>
+</UserControl>

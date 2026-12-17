@@ -39,6 +39,12 @@ export function parseIssueMarkdown(file: string): Partial<Ticket> & { id: string
           ? "feature"
           : "bug";
   const majorBump = type === "dependency" && /major|latest \d+\.x|->\s*latest/i.test(`${title}\n${body}`);
+  const designPack = head.match(/^designPack:\s*"?([^"\n]+)"?\s*$/m)?.[1]?.trim() ?? null;
+  const designDocsRaw = head.match(/^designDocs:\s*\[([^\]]*)\]/m)?.[1] ?? "";
+  const designDocs = designDocsRaw
+    .split(",")
+    .map((part) => part.trim().replace(/^["']|["']$/g, ""))
+    .filter(Boolean);
   return {
     id,
     title,
@@ -48,6 +54,8 @@ export function parseIssueMarkdown(file: string): Partial<Ticket> & { id: string
     majorBump,
     lowConfidence: /low[- ]confidence/i.test(body),
     paths: inferPaths({ title, body, type }),
+    designPack,
+    designDocs,
   };
 }
 

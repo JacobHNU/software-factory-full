@@ -11,10 +11,15 @@ import { runTicket } from "./pipeline.ts";
 import { loadRunner } from "./config.ts";
 import { holdoutDir } from "./holdout.ts";
 import { tickRoutines } from "./scheduler.ts";
+import { addLesson, designCheck, importLessonMarkdown, standardsSnapshot } from "./standards.ts";
 import { listTickets, loadTicket } from "./store.ts";
 import type { GateSpec } from "./types.ts";
 import { startUiServer } from "./ui/server.ts";
 import { prepareDemoWorkspace } from "./ui/workspace.ts";
+import { ensureDir } from "./util.ts";
+import { extractUnionResCatalog } from "./wpf/catalog.ts";
+import { isNetFxGate, runNetFxHost } from "./netfx.ts";
+import { checkWpf } from "./wpf/check.ts";
 
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -47,18 +52,27 @@ function help(): void {
   factory routines tick --repo <app> [--now ISO]
   factory merge --repo <app> <id>
   factory guard          # 从 stdin 读工具 JSON，退出码 2 表示拦住
+  factory standards --repo <app>
+  factory standards add --repo <app> --heading <标题> --body <正文>
+  factory standards import --repo <app> --file <lessons.md>
+  factory design-check --repo <app> [--ticket <id>]
+  factory wpf-catalog --repo <app> [--out <unionres-catalog.json>]
+  factory wpf-check --repo <app> [--catalog <unionres-catalog.json>]
+  factory netfx-host nuget-restore|msbuild|vstest --repo <app>
   factory demo
   factory ui [--repo <app>] [--port 4173] [--host 127.0.0.1]
 
 没有模型密钥时，流水线使用内置的确定性智能体，并真正执行门禁命令。
-打开 GitHub PR 需要 gh 登录，本程序默认不调用 gh，也不自动合并。`);
+打开 GitHub PR 需要 gh 登录，本程序默认不调用 gh，也不自动合并。
+wpf-check 在 Linux、macOS、Windows 上做静态检查，不需要 Windows 界面。
+.NET Framework 4.7.2 的 nuget / msbuild / vstest 只在 Windows 上执行；其它系统会说明需要 Windows runner。`);
 }
 
 function positional(args: string[]): string[] {
   const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "--repo" || arg === "--html" || arg === "--now" || arg === "--gates" || arg === "--port" || arg === "--host") {
+    if (arg === "--repo" || arg === "--html" || arg === "--now" || arg === "--gates" || arg === "--port" || arg === "--host" || arg === "--heading" || arg === "--body" || arg === "--file" || arg === "--out" || arg === "--catalog" || arg === "--ticket") {
       i++;
       continue;
     }
@@ -167,6 +181,63 @@ try {
       console.error(decision.reason);
       process.exit(decision.exitCode);
     }
+  } else if (command === "standards") {
+    const repo = requireRepo(args);
+    const action = positional(args)[0];
+    if (action === "add") {
+      const saved = addLesson(repo, option(args, "--heading") ?? "", option(args, "--body") ?? "");
+      console.log(saved.added ? `已写入 ${saved.heading}` : `已存在 ${saved.heading}`);
+    } else if (action === "import") {
+      const file = option(args, "--file");
+      if (!file) throw new Error("pass --file <lessons.md>");
+      const markdown = fs.readFileSync(path.resolve(file), "utf8");
+      const imported = importLessonMarkdown(repo, markdown);
+      console.log(JSON.stringify(imported));
+    } else if (action) {
+      throw new Error("try: factory standards [--repo] | add | import");
+    } else {
+      const view = standardsSnapshot(repo);
+      console.log(JSON.stringify({
+        detected: view.detected,
+        lessons: view.lessons.map((item) => item.heading),
+        designs: view.designs.map((item) => ({ slug: item.slug, target: item.target, acceptance: item.acceptance.length })),
+        skills: view.skills.filter((item) => item.group === "language" || item.group === "ui").map((item) => ({
+          name: item.name,
+          origin: item.origin,
+          globs: item.globs,
+          gates: item.recommendedGates,
+        })),
+        routes: view.routes.length,
+      }, null, 2));
+    }
+  } else if (command === "design-check") {
+    const repo = requireRepo(args);
+    const report = designCheck(repo, option(args, "--ticket"));
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exit(1);
+  } else if (command === "wpf-catalog") {
+    const repo = requireRepo(args);
+    const catalog = extractUnionResCatalog(repo);
+    const out = option(args, "--out") ?? path.join(repo, ".factory-runner", "unionres-catalog.json");
+    const dest = path.resolve(out);
+    ensureDir(path.dirname(dest));
+    fs.writeFileSync(dest, JSON.stringify(catalog, null, 2) + "\n");
+    console.log(`${dest}`);
+    console.log(`keys ${catalog.entries.length}`);
+  } else if (command === "wpf-check") {
+    const repo = requireRepo(args);
+    const catalogPath = option(args, "--catalog");
+    const result = checkWpf(repo, catalogPath ? { catalogPath } : {});
+    console.log(result.line);
+    console.log(JSON.stringify({ ok: result.ok, note: result.note, catalogKeys: result.catalogKeys, filesScanned: result.filesScanned, osgiUsed: result.osgiUsed, findings: result.findings }, null, 2));
+    process.exit(result.exitCode);
+  } else if (command === "netfx-host") {
+    const gate = positional(args)[0] ?? "";
+    if (!isNetFxGate(gate)) throw new Error("try: factory netfx-host nuget-restore|msbuild|vstest --repo <app>");
+    const repo = requireRepo(args);
+    const hosted = runNetFxHost(repo, gate);
+    console.log(hosted.message);
+    if (hosted.exitCode !== 0) process.exit(hosted.exitCode);
   } else if (command === "demo") {
     console.log(runDemo(option(args, "--repo")));
   } else if (command === "ui") {
