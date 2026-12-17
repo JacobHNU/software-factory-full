@@ -37,6 +37,22 @@ export function lessonBody(ticket: Ticket): string {
   return `Ticket ${ticket.id} (${ticket.type}) reached ${ticket.state}. Follow the same workflow and charter rules.`;
 }
 
+export function appendCustomLesson(repo: string, heading: string, body: string): boolean {
+  const safeHeading = heading.replace(/[\r\n]/g, " ").trim();
+  if (!safeHeading) return false;
+  const file = lessonsPath(repo);
+  ensureDir(path.dirname(file));
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "# Lessons\n\nWritten by the runner after a ticket stops. The next plan must name the headings it read.\n";
+  if (existing.includes(`## ${safeHeading}`)) return false;
+  const lines = body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => (line.startsWith("- ") ? line : `- ${line}`));
+  fs.writeFileSync(file, `${existing.trimEnd()}\n\n## ${safeHeading}\n\n${lines.join("\n")}\n`);
+  return true;
+}
+
 export function appendLesson(repo: string, ticket: Ticket): void {
   const file = lessonsPath(repo);
   ensureDir(path.dirname(file));

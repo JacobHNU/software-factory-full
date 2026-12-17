@@ -6,4 +6,6 @@ dist/
 .DS_Store
 .factory-runner/
 .factory-ui/
+llm-config.json
+llm-traces.json
 examples/splitbill/node_modules/

@@ -6,7 +6,9 @@ import { initRepo } from "../init.ts";
 import { importIssues } from "../issues.ts";
 import { packageRoot } from "../root.ts";
 import { tickRoutines } from "../scheduler.ts";
+import { resumeEnvironmentServers, stopHealthServers } from "../release.ts";
 import { performAction, probeGuard } from "./actions.ts";
+import { platformAction } from "./platform-routes.ts";
 import { buildSnapshot, readSkill } from "./snapshot.ts";
 import { canResetDemo, ensureBunOnPath, resetDemoWorkspace, runScriptedDemo } from "./workspace.ts";
 
@@ -141,6 +143,12 @@ async function route(repo: string, managedDemo: boolean, req: http.IncomingMessa
   }
 
   const body = await readBody(req);
+  const platform = await platformAction(repo, pathname, body);
+  if (platform) {
+    const packed = snapshotBody(repo, managedDemo, platform.extra, platform.status);
+    send(res, packed.status, packed.body);
+    return;
+  }
 
   if (pathname === "/api/workspace/init") {
     const message = initMessage(repo);
@@ -240,14 +248,18 @@ export function startUiServer(options: UiServerOptions): Promise<UiServer> {
       server.off("error", onError);
       const address = server.address();
       const actual = typeof address === "object" && address ? address.port : port;
-      resolve({
+      const ui: UiServer = {
         host,
         port: actual,
         repo,
-        close: () => new Promise((done, fail) => {
-          server.close((error) => error ? fail(error) : done());
-        }),
-      });
+        close: async () => {
+          await stopHealthServers(repo);
+          await new Promise<void>((done, fail) => {
+            server.close((error) => error ? fail(error) : done());
+          });
+        },
+      };
+      resumeEnvironmentServers(repo).then(() => resolve(ui), () => resolve(ui));
     });
   });
 }

@@ -12,7 +12,7 @@
 - 跑 splitbill 演示时需要 [Bun](https://bun.sh)。工厂会把 `~/.bun/bin` 加进子进程的 `PATH`
 - 开发依赖只有 TypeScript 和 `@types/node`，用来做 `tsc --noEmit`
 
-不需要模型 API，也不需要 GitHub 登录。流水线使用内置的确定性智能体。打开真正的 GitHub PR、跑需要 `uvx` 的技能校验，才需要额外的工具和登录。
+不配模型密钥时，流水线使用内置的确定性智能体，AIOps 走离线演示，不需要模型 API，也不需要 GitHub 登录。打开真正的 GitHub PR、跑需要 `uvx` 的技能校验，才需要额外的工具和登录。配了 OpenAI 兼容接口之后，下面的顾问调用会打到真实模型。
 
 ## 安装并跑测试
 
@@ -95,6 +95,39 @@ npm run ui -- --repo /path/to/splitbill
 - 一键把演示工单 03、02、05、06 跑一遍。跑完后流水线列表里能同时看到进入评审、被拒绝和待批准。已经不在收件箱的工单不会被重置。
 
 `merge` 没有旁路。自动合并在类型和运行器里都是 `false`。
+
+界面在流水线之外还有三块：
+
+- **发布与环境**：评审通过后可以发布到 `staging`。`production` 必须先填写人工批准人，再单独部署。部署会把构建 SHA 记成该环境的活跃版本，并对本机 `/health` 做真实探活。回滚切回上一个健康版本，并写入 `.factory-runner/releases/audit.jsonl`。发布不是合并。
+- **可观测与 AIOps**：每个环境的健康、延迟和错误率，加上运行日志和告警。可以注入 500、分钱精度、CSV 格式、内存或超时，然后做根因分析。分析页上的「一键生成修复工单」要人再点一次，工单进入收件箱，不会自己跑，也不会合并。复盘可以写成 `memory/lessons.md` 里的一条防范规则。
+- **模型与配置**：Base URL、模型名、Temperature 和启用开关。密钥只进 `.factory-runner/llm-config.json`（权限 600），界面只显示末四位。顶栏会写明当前是「离线演示模式」还是「真实 LLM 模式（模型名）」。每次调用记在 `.factory-runner/llm-traces.json`。
+
+模型负责影响面、风险理由、修改建议、失败诊断、评审意见、根因和复盘。下面这些仍不交给模型：
+
+- `judgeVerification` 只看记录下来的退出码
+- `evaluateGuard` 拒绝受保护路径，包括 `sed -i` 和重定向
+- 批评者是另一个进程；验证拒绝超过工作流上限停在 `needs-human`
+- `requestMerge` 始终 `merged: false`
+- 生产发布没有人工批准人就不能部署
+
+## 配置一个 OpenAI 兼容模型
+
+在界面的「模型与配置」里保存，或导出环境变量后再打开界面：
+
+```bash
+export FACTORY_LLM_ENABLED=true
+export FACTORY_LLM_BASE_URL=https://api.openai.com/v1
+export FACTORY_LLM_MODEL=gpt-4o-mini
+export FACTORY_LLM_API_KEY=sk-...
+export FACTORY_LLM_TEMPERATURE=0.2
+./bin/factory ui
+```
+
+`BASE_URL` 指向服务根路径，程序会请求 `{BASE_URL}/chat/completions`。DeepSeek、通义千问兼容模式、硅基流动、Ollama 都用同一组变量，换 URL 和模型名即可。环境变量会盖过文件里的同名字段。密钥不要写进 git。
+
+不设置 `FACTORY_LLM_API_KEY`，或关掉启用开关时，`./bin/factory ui`、`./bin/factory demo` 和 `npm test` 仍完全离线。离线模式会标明自己是演示推理，不会假装已经连上模型。
+
+建议的离线体验：打开界面，点「一键演示」，到「发布与环境」把进入评审的工单发到预发再回滚，再到「可观测与 AIOps」注入「分钱精度异常」，做根因分析并生成修复工单。工单会出现在流水线的收件箱。
 
 到期例程是真的时钟判断，不是注释：
 

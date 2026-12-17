@@ -60,6 +60,29 @@ export interface WithdrawalProof {
   detail: string;
 }
 
+/** Advisory model output. It never sets exit codes, approval, or autoMerge. */
+export interface AiAdvice {
+  role: "triage" | "plan" | "diagnosis" | "review";
+  mode: "live" | "offline";
+  model: string;
+  at: string;
+  summary: string;
+  impact: string;
+  riskReason: string;
+  changePlan: string[];
+  files: string[];
+  diagnosis: string;
+  suggestions: string[];
+  reviewComments: string[];
+  regressions: string[];
+  rollbackAdvice: string;
+  confidence: "low" | "medium" | "high";
+  blocked: boolean;
+  blockReason: string;
+  constraints: string[];
+  degraded: boolean;
+}
+
 export interface Ticket {
   id: string;
   title: string;
@@ -91,6 +114,7 @@ export interface Ticket {
   autoMerge: false;
   withdrawal: WithdrawalProof | null;
   agentRuns: { role: string; pid: number }[];
+  ai?: Partial<Record<AiAdvice["role"], AiAdvice>>;
   createdAt: string;
   updatedAt: string;
 }
