@@ -36,11 +36,11 @@ namespace CalendarNotes.Tests
         public void EmptyAndCorruptFilesLoadEmptyList()
         {
             var emptyPath = NewPath();
-            File.WriteAllText(emptyPath, "   ");
+            WriteFixture(emptyPath, "   ");
             Assert.AreEqual(0, new FileNoteRepository(emptyPath).LoadAll().Count);
 
             var corruptPath = NewPath();
-            File.WriteAllText(corruptPath, "{not-json");
+            WriteFixture(corruptPath, "{not-json");
             Assert.AreEqual(0, new FileNoteRepository(corruptPath).LoadAll().Count);
         }
 
@@ -113,6 +113,13 @@ namespace CalendarNotes.Tests
             var directory = Path.Combine(Path.GetTempPath(), "calendar-notes-repo", Guid.NewGuid().ToString("N"));
             _directories.Add(directory);
             return Path.Combine(directory, "nested", "notes.json");
+        }
+
+        private static void WriteFixture(string path, string contents)
+        {
+            var folder = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(folder)) Directory.CreateDirectory(folder);
+            File.WriteAllText(path, contents);
         }
     }
 }
