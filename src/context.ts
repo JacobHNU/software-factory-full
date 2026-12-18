@@ -115,6 +115,13 @@ export function skillFile(repo: string, name: string, factoryRoot = packageRoot(
   return loadSkillDocument(repo, name, factoryRoot)?.file ?? null;
 }
 
+/**
+ * `engineering-guardrails` is the fallback for source files that matched nothing else.
+ * A repo route that names it explicitly (`source: "repo"`) still loads beside other skills.
+ * `security-and-reliability` is not a fallback: its own globs always apply.
+ */
+const FALLBACK_SKILL = "engineering-guardrails";
+
 export function routesFor(paths: readonly string[], repo?: string, factoryRoot = packageRoot()): SkillRoute[] {
   const table = loadEffectiveRoutes(repo, factoryRoot);
   const matched: SkillRoute[] = [];
@@ -125,13 +132,18 @@ export function routesFor(paths: readonly string[], repo?: string, factoryRoot =
       continue;
     }
     const skills = new Set<string>();
+    const hits: SkillRoute[] = [];
     for (const route of table) {
       if (route.protected || !route.skill) continue;
       if (!globMatch(file, route.glob)) continue;
       if (skills.has(route.skill)) continue;
       skills.add(route.skill);
-      matched.push(route);
+      hits.push(route);
     }
+    const fallback = hits.filter((route) => route.skill === FALLBACK_SKILL && route.source !== "repo");
+    const concrete = hits.filter((route) => !fallback.includes(route));
+    const chosen = concrete.length ? concrete : hits;
+    for (const route of chosen) matched.push(route);
   }
   return matched;
 }

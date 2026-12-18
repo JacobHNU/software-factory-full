@@ -5,6 +5,7 @@ import { designProblems, designsForTicket, loadDesignPacks, type DesignPack } fr
 import { detectLanguages, type DetectedLanguage } from "./languages.ts";
 import { appendCustomLesson, importLessons, lessonEntries, lessonsPath } from "./memory.ts";
 import { packageRoot } from "./root.ts";
+import { loadEngineeringReview, type EngineeringReview } from "./guardrails/review.ts";
 import { listSkillDocuments, type SkillDocument } from "./skills.ts";
 import { loadTicket } from "./store.ts";
 
@@ -12,7 +13,7 @@ export interface StandardsSkill {
   name: string;
   title: string;
   description: string;
-  group: "language" | "ui" | "domain" | "stage";
+  group: "language" | "ui" | "domain" | "stage" | "engineering";
   languages: string[];
   globs: string[];
   recommendedGates: string[];
@@ -26,11 +27,13 @@ export interface StandardsSnapshot {
   designs: DesignPack[];
   detected: { id: string; flavor: "sdk" | "netfx" | null; framework: string | null; evidence: string[] }[];
   lessonsFile: string;
+  engineeringReview: EngineeringReview;
 }
 
 const STAGE = new Set(["triage", "plan", "build", "verify", "pr", "comment"]);
 
 function groupOf(doc: SkillDocument): StandardsSkill["group"] {
+  if (doc.name === "engineering-guardrails" || doc.name === "security-and-reliability") return "engineering";
   if (doc.name.startsWith("lang-")) return "language";
   if (doc.name.startsWith("ui-")) return "ui";
   if (STAGE.has(doc.name)) return "stage";
@@ -77,6 +80,7 @@ export function standardsSnapshot(repo: string, factoryRoot = packageRoot()): St
       evidence: item.evidence,
     })),
     lessonsFile: path.relative(repo, lessonsPath(repo)).replace(/\\/g, "/"),
+    engineeringReview: loadEngineeringReview(factoryRoot),
   };
 }
 

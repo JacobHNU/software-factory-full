@@ -19,6 +19,7 @@ import { prepareDemoWorkspace } from "./ui/workspace.ts";
 import { ensureDir } from "./util.ts";
 import { extractUnionResCatalog } from "./wpf/catalog.ts";
 import { isNetFxGate, runNetFxHost } from "./netfx.ts";
+import { checkGuardrails } from "./guardrails/check.ts";
 import { checkWpf } from "./wpf/check.ts";
 
 function option(args: string[], name: string): string | undefined {
@@ -58,6 +59,8 @@ function help(): void {
   factory design-check --repo <app> [--ticket <id>]
   factory wpf-catalog --repo <app> [--out <unionres-catalog.json>]
   factory wpf-check --repo <app> [--catalog <unionres-catalog.json>]
+  factory guardrails-check --repo <app>
+  factory review-check --repo <app>
   factory netfx-host nuget-restore|msbuild|vstest --repo <app>
   factory demo
   factory ui [--repo <app>] [--port 4173] [--host 127.0.0.1]
@@ -65,6 +68,7 @@ function help(): void {
 没有模型密钥时，流水线使用内置的确定性智能体，并真正执行门禁命令。
 打开 GitHub PR 需要 gh 登录，本程序默认不调用 gh，也不自动合并。
 wpf-check 在 Linux、macOS、Windows 上做静态检查，不需要 Windows 界面。
+guardrails-check 与 review-check 是同一条工程红线检查，打印 FACTORY_GATES 行。
 .NET Framework 4.7.2 的 nuget / msbuild / vstest 只在 Windows 上执行；其它系统会说明需要 Windows runner。`);
 }
 
@@ -201,12 +205,18 @@ try {
         detected: view.detected,
         lessons: view.lessons.map((item) => item.heading),
         designs: view.designs.map((item) => ({ slug: item.slug, target: item.target, acceptance: item.acceptance.length })),
-        skills: view.skills.filter((item) => item.group === "language" || item.group === "ui").map((item) => ({
+        skills: view.skills.filter((item) => item.group === "language" || item.group === "ui" || item.group === "engineering").map((item) => ({
           name: item.name,
+          group: item.group,
           origin: item.origin,
           globs: item.globs,
           gates: item.recommendedGates,
         })),
+        engineeringReview: {
+          title: view.engineeringReview.title,
+          dimensions: view.engineeringReview.dimensions.length,
+          items: view.engineeringReview.items.length,
+        },
         routes: view.routes.length,
       }, null, 2));
     }
@@ -224,6 +234,19 @@ try {
     fs.writeFileSync(dest, JSON.stringify(catalog, null, 2) + "\n");
     console.log(`${dest}`);
     console.log(`keys ${catalog.entries.length}`);
+  } else if (command === "guardrails-check" || command === "review-check") {
+    const repo = requireRepo(args);
+    const result = checkGuardrails(repo);
+    console.log(result.line);
+    console.log(JSON.stringify({
+      ok: result.ok,
+      note: result.note,
+      filesScanned: result.filesScanned,
+      blockers: result.blockers,
+      warnings: result.warnings,
+      findings: result.findings,
+    }, null, 2));
+    process.exit(result.exitCode);
   } else if (command === "wpf-check") {
     const repo = requireRepo(args);
     const catalogPath = option(args, "--catalog");

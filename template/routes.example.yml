@@ -17,6 +17,10 @@ routes:
     skill: lang-python
   - glob: "src/billing/**"
     skill: handling-money
+  - glob: "src/api/**"
+    skill: security-and-reliability
+  - glob: "src/app/**"
+    skill: engineering-guardrails
 
 protected:
   - "src/billing/secrets/**"

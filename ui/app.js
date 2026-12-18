@@ -127,6 +127,14 @@ const state = {
   wpfCode: "",
   wpfVm: "",
   wpfResult: null,
+  guardrailsRepo: "",
+  guardrailsSnippet: "",
+  guardrailsFile: "src/Snippet.ts",
+  guardrailsResult: null,
+  reviewStage: "",
+  reviewCategory: "",
+  reviewSeverity: "",
+  skillSource: "",
   postmortem: null,
   postmortemKind: "alert",
   postmortemId: "",
@@ -378,6 +386,7 @@ async function mutate(path, body) {
     if (data.result) state.routineResult = data;
     if (data.analysis) state.analysis = data.analysis;
     if (data.wpf) state.wpfResult = data.wpf;
+    if (data.guardrails) state.guardrailsResult = data.guardrails;
     if (data.catalog) {
       state.wpfResult = {
         ok: true,
@@ -980,6 +989,21 @@ function drawerHtml(ticket) {
 
 function standardsHtml(snap) {
   const standards = snap.standards ?? { skills: [], routes: [], lessons: [], designs: [], detected: [] };
+  const stageLabel = { plan: "计划", critic: "批评", build: "建造", verify: "验证", pr: "评审" };
+  const severityLabel = { blocker: "阻断", warn: "警告" };
+  const enforceLabel = { static: "静态门禁", test: "测试", "human-review": "人工评审" };
+  const engineering = standards.skills.filter((skill) => skill.group === "engineering");
+  const engineeringCards = engineering.map((skill) => `
+    <article class="skill">
+      <h3><button type="button" class="link" data-act="skill" data-name="${escapeHtml(skill.name)}" data-source="${skill.origin === "repo" ? "repo" : "factory"}">${escapeHtml(skill.title)}</button></h3>
+      <p class="note">工程技能 · ${escapeHtml(skill.name)} · ${skill.origin === "repo" ? "仓库优先" : "工厂内置"}</p>
+      <p>${escapeHtml(skill.description)}</p>
+      <p>文件：${skill.globs.map((glob) => `<code>${escapeHtml(glob)}</code>`).join(" ") || "（技能未声明 glob）"}</p>
+      <p>建议门禁：${skill.recommendedGates.map((gate) => `<code>${escapeHtml(gate)}</code>`).join(" ") || "（无）"}</p>
+    </article>`).join("") || `<p class="note">没有工程红线技能。</p>`;
+  const skillDoc = state.skill && state.skillSource === "standards"
+    ? `<section class="panel"><h3>${escapeHtml(state.skill.name)}</h3>${state.skill.error ? `<p>${escapeHtml(state.skill.error)}</p>` : `<div class="md">${renderMarkdown(state.skill.markdown)}</div>`}</section>`
+    : "";
   const picked = standards.skills.filter((skill) => skill.group === "language" || skill.group === "ui");
   const skills = picked.map((skill) => `
     <article class="skill">
@@ -1018,9 +1042,78 @@ function standardsHtml(snap) {
   const findings = state.wpfResult?.findings ?? [];
   const findingRows = findings.map((item) => `<tr><td>${escapeHtml(item.severity === "error" ? "错误" : "提示")}</td><td><code>${escapeHtml(item.rule)}</code></td><td class="mono">${escapeHtml(item.file)}:${item.line}</td><td>${escapeHtml(item.message)}</td></tr>`).join("");
   const wpfBanner = state.wpfResult ? `<div class="result ${state.wpfResult.ok ? "allow" : "block"}"><p>${escapeHtml(state.wpfResult.note || state.wpfResult.line || "")}</p><p class="mono">${escapeHtml(state.wpfResult.line || "")}</p></div>` : "";
+  const review = standards.engineeringReview ?? { title: "工程评审清单", dimensions: [], items: [] };
+  const reviewItems = (review.items ?? []).filter((item) => {
+    if (state.reviewStage && item.stage !== state.reviewStage) return false;
+    if (state.reviewCategory && item.category !== state.reviewCategory) return false;
+    if (state.reviewSeverity && item.severity !== state.reviewSeverity) return false;
+    return true;
+  });
+  const dimOptions = (review.dimensions ?? []).map((dim) => `<option value="${escapeHtml(dim.id)}" ${state.reviewCategory === dim.id ? "selected" : ""}>${escapeHtml(dim.index)}. ${escapeHtml(dim.title)}</option>`).join("");
+  const reviewRows = reviewItems.map((item) => `<tr>
+    <td class="${item.severity === "blocker" ? "tag-blocker" : "tag-warn"}">${escapeHtml(severityLabel[item.severity] || item.severity)}</td>
+    <td>${escapeHtml(stageLabel[item.stage] || item.stage)}</td>
+    <td>${escapeHtml((review.dimensions ?? []).find((dim) => dim.id === item.category)?.title || item.category)}</td>
+    <td>${escapeHtml(enforceLabel[item.enforceable] || item.enforceable)}</td>
+    <td><code>${escapeHtml(item.id)}</code><br>${escapeHtml(item.term)}</td>
+    <td>${escapeHtml(item.criteria)}</td>
+  </tr>`).join("") || `<tr><td colspan="6">这个筛选条件下没有条目。</td></tr>`;
+  const guardFindings = state.guardrailsResult?.findings ?? [];
+  const guardRows = guardFindings.map((item) => `<tr><td>${escapeHtml(item.severity === "error" ? "阻断" : "警告")}</td><td><code>${escapeHtml(item.rule)}</code></td><td class="mono">${escapeHtml(item.file)}:${item.line}</td><td>${escapeHtml(item.message)}</td></tr>`).join("");
+  const guardBanner = state.guardrailsResult ? `<div class="result ${state.guardrailsResult.ok ? "allow" : "block"}"><p>${escapeHtml(state.guardrailsResult.note || "")}</p><p class="mono">${escapeHtml(state.guardrailsResult.line || "")}</p></div>` : "";
   return `
     <h2>规范与设计</h2>
-    <p class="lede">语言技能、界面技能、仓库路由和团队经验会在分诊和计划时读入。设计包提供验收条目。WPF 静态检查覆盖 Prism、UnionRes 和 UIShell.OSGi。SDK 风格工程用 dotnet；.NET Framework 4.7.2 用 MSBuild，并在 Windows runner 上打包。</p>
+    <p class="lede">语言技能、界面技能、工程红线和仓库路由会在分诊和计划时按路径读入。十二维评审清单给人看。工程红线静态检查只阻断空捕获、硬编码密钥和把值拼进 SQL 语句。</p>
+    <h3>工程技能</h3>
+    <p class="note">engineering-guardrails 是没有更具体技能时的源码兜底。security-and-reliability 只在接口、数据、中间件和 SQL 路径上加载。仓库 .factory/routes.yml 可以改这些 glob。</p>
+    <div class="skill-list">${engineeringCards}</div>
+    ${skillDoc}
+    <section class="panel">
+      <h3>${escapeHtml(review.title || "工程评审清单")}</h3>
+      <p class="note">共 ${review.items?.length ?? 0} 条，当前显示 ${reviewItems.length} 条。静态门禁只覆盖清单里 enforceable 为 static 的红线；其余留给测试或人工评审。说明见 docs/工程红线与代码评审清单.md。</p>
+      <div class="filters">
+        <label class="field">阶段
+          <select data-field="review-stage">
+            <option value="" ${state.reviewStage === "" ? "selected" : ""}>全部</option>
+            <option value="plan" ${state.reviewStage === "plan" ? "selected" : ""}>计划</option>
+            <option value="critic" ${state.reviewStage === "critic" ? "selected" : ""}>批评</option>
+            <option value="build" ${state.reviewStage === "build" ? "selected" : ""}>建造</option>
+            <option value="verify" ${state.reviewStage === "verify" ? "selected" : ""}>验证</option>
+            <option value="pr" ${state.reviewStage === "pr" ? "selected" : ""}>评审</option>
+          </select>
+        </label>
+        <label class="field">维度
+          <select data-field="review-category">
+            <option value="" ${state.reviewCategory === "" ? "selected" : ""}>全部</option>
+            ${dimOptions}
+          </select>
+        </label>
+        <label class="field">级别
+          <select data-field="review-severity">
+            <option value="" ${state.reviewSeverity === "" ? "selected" : ""}>全部</option>
+            <option value="blocker" ${state.reviewSeverity === "blocker" ? "selected" : ""}>阻断</option>
+            <option value="warn" ${state.reviewSeverity === "warn" ? "selected" : ""}>警告</option>
+          </select>
+        </label>
+      </div>
+    <div class="scroll-x"><table class="review-table"><thead><tr><th>级别</th><th>阶段</th><th>维度</th><th>约束</th><th>条目</th><th>怎样核对</th></tr></thead><tbody>${reviewRows}</tbody></table></div>
+    </section>
+    <section class="panel">
+      <h3>工程红线静态检查</h3>
+      <p class="note">填仓库路径就检查那个目录。也可以贴一段源码，并用文件名决定语言。阻断项让 FACTORY_GATES 变红；警告只列出来。命令是 factory guardrails-check，review-check 是同一条。</p>
+      <label class="field">仓库路径
+        <input data-field="guardrails-repo" value="${escapeHtml(state.guardrailsRepo)}" placeholder="${escapeHtml(snap.repo)}">
+      </label>
+      <label class="field">文件名（只在贴了源码时使用）
+        <input data-field="guardrails-file" value="${escapeHtml(state.guardrailsFile)}" placeholder="src/Snippet.ts">
+      </label>
+      <label class="field">源码片段
+        <textarea data-field="guardrails-snippet" rows="6" placeholder="catch (err) {}">${escapeHtml(state.guardrailsSnippet)}</textarea>
+      </label>
+      <p><button type="button" data-act="guardrails-check" ${state.busy ? "disabled" : ""}>运行工程红线检查</button></p>
+      ${guardBanner}
+      ${guardFindings.length ? `<table><thead><tr><th>级别</th><th>规则</th><th>位置</th><th>说明</th></tr></thead><tbody>${guardRows}</tbody></table>` : ""}
+    </section>
     <section class="panel"><h3>识别到的语言栈</h3><ul class="clean">${detected}</ul></section>
     <h3>语言与界面技能</h3>
     <div class="skill-list">${skills}</div>
@@ -1132,6 +1225,15 @@ function onField(event) {
   if (field === "wpf-xaml") state.wpfXaml = event.target.value;
   if (field === "wpf-code") state.wpfCode = event.target.value;
   if (field === "wpf-vm") state.wpfVm = event.target.value;
+  if (field === "guardrails-repo") state.guardrailsRepo = event.target.value;
+  if (field === "guardrails-snippet") state.guardrailsSnippet = event.target.value;
+  if (field === "guardrails-file") state.guardrailsFile = event.target.value;
+  if (field === "review-stage" || field === "review-category" || field === "review-severity") {
+    if (field === "review-stage") state.reviewStage = event.target.value;
+    if (field === "review-category") state.reviewCategory = event.target.value;
+    if (field === "review-severity") state.reviewSeverity = event.target.value;
+    render();
+  }
 }
 document.body.addEventListener("input", onField);
 document.body.addEventListener("change", onField);
@@ -1191,7 +1293,10 @@ document.body.addEventListener("click", (event) => {
     return void runGuard();
   }
   if (act === "guard") return void runGuard();
-  if (act === "skill") return void openSkill(target.dataset.name, target.dataset.source);
+  if (act === "skill") {
+    state.skillSource = state.view;
+    return void openSkill(target.dataset.name, target.dataset.source);
+  }
   if (act === "save-llm") {
     const body = llmBody(true);
     if (state.llmForm) state.llmForm.apiKey = "";
@@ -1228,6 +1333,13 @@ document.body.addEventListener("click", (event) => {
     });
   }
   if (act === "wpf-catalog") return void mutate("/api/wpf/catalog", { repoPath: state.wpfRepo });
+  if (act === "guardrails-check") {
+    return void mutate("/api/guardrails/check", {
+      repoPath: state.guardrailsRepo,
+      snippet: state.guardrailsSnippet,
+      filename: state.guardrailsFile,
+    });
+  }
 });
 
 document.getElementById("scrim").addEventListener("click", () => {

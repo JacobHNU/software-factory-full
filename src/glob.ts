@@ -5,7 +5,7 @@ export function normalizeSlashes(p: string): string {
 }
 
 function matchOne(normalized: string, pat: string): boolean {
-  if (pat.endsWith("/**")) {
+  if (pat.endsWith("/**") && !pat.slice(0, -3).includes("*")) {
     const prefix = pat.slice(0, -3);
     return normalized === prefix || normalized.startsWith(prefix + "/");
   }
