@@ -99,3 +99,12 @@ factory wpf-check --repo .
 `wpf-check` 打印 `FACTORY_GATES` 行，退出码 0 才算过。它抓硬编码颜色、目录里没有的资源键、代码隐藏里的业务逻辑、Prism 约定。仓库若引用了 `UIShell.OSGi`（csproj 的 `Reference`、`using UIShell.OSGi`，或 Bundle 形态的 `Manifest.xml`），再检查清单是否是合法 XML、符号名和版本、激活器类是否存在、`Start` / `Stop` 是否成对，以及扩展点和视图类是否对得上。
 
 真机画面用 Windows Runner 加 FlaUI 或 WinAppDriver。那一步不在这个静态门禁里，计划的 `humanChecks` 要写明还要看哪张设计图。
+
+## 交互（维度 6）
+
+- 状态留在 ViewModel。视图用绑定，不在代码隐藏里改数据。这就是这条页面的单向数据流。
+- 慢加载用占位或明确的忙碌态，不用空白。长列表用虚拟化（`VirtualizingStackPanel`），不要一次生成上千个控件。
+- 搜索和筛选做防抖。滚动不用来触发提交。命令在执行期间 `CanExecute` 返回 false，避免连点造成两次写入。
+- 失败显示在页面上，并保留用户刚输入的内容。不要只弹一个看完就丢的框，也不要吞掉异常。
+- 控件要有 `AutomationProperties.Name`（或等价的可读名称）。焦点顺序跟视觉顺序一致。颜色不是唯一的状态说明。
+- WPF 没有路由级的服务端渲染。页面切换走 Prism 区域导航，不要在启动时把所有视图都 new 出来。

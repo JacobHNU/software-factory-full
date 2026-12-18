@@ -301,7 +301,12 @@ th { white-space: nowrap; color: var(--muted); font-weight: 600; font-size: 12px
   background: none; border: 0; padding: 0; color: var(--accent); text-align: left;
 }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-.note { color: var(--muted); font-size: 13px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+.scroll-x { overflow-x: auto; }
+.review-table { min-width: 880px; }
+.review-table td:nth-child(-n+5), .review-table th:nth-child(-n+5) { white-space: nowrap; }
+.tag-blocker { color: var(--danger); font-weight: 650; }
+.tag-warn { color: var(--warn); font-weight: 650; }
 
 @media (max-width: 860px) {
   body { overflow: auto; }

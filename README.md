@@ -87,9 +87,16 @@ npm run typecheck
 
 `wpf-catalog` 扫描资源字典，写出键名、类型、`TargetType` 和源文件。`wpf-check` 在 Linux、macOS、Windows 上检查硬编码颜色、目录里没有的资源键、代码隐藏里的业务逻辑，以及 Prism 的 `BindableBase` / `DelegateCommand` / `AutoWireViewModel`。仓库若引用 `UIShell.OSGi.dll`（csproj 的 `Reference`、`using UIShell.OSGi`，或 Bundle 形态的 `Manifest.xml`），再检查清单、`IBundleActivator` 的 `Start` / `Stop`，以及扩展点和视图是否对齐。纯 Prism 仓库不会因为没有插件清单而失败。通过时退出码 0，并打印 `FACTORY_GATES: status=GREEN`。它不启动 Windows 界面。真机画面仍要用 Windows Runner 加 FlaUI 或 WinAppDriver，写在计划的人工检查里。
 
+```bash
+./bin/factory guardrails-check --repo /path/to/app
+./bin/factory review-check --repo /path/to/app
+```
+
+`guardrails-check` 和 `review-check` 是同一条工程红线检查，覆盖 `.ts`、`.js`、`.cs`、`.py`、`.java`、`.cpp`。阻断项是空的 `catch` / `except: pass`、源码里的密钥字面量，以及把值拼进 `SELECT` / `INSERT` / `UPDATE` / `DELETE`。`debugger`、`eval` 和看不出超时的外部调用只警告。通过时退出码 0，并打印 `FACTORY_GATES` 行。清单在 `template/checklists/engineering-review.json`，对照说明在 `docs/工程红线与代码评审清单.md`。
+
 SDK 风格工程（`<TargetFramework>net8.0-windows</TargetFramework>`）的门禁仍是 `dotnet build` / `dotnet test`。经典 .NET Framework 4.7.2（`<TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>`、`ToolsVersion`、`packages.config`）使用 `csharp-netfx` / `wpf-netfx472` 预设：`nuget restore`、`msbuild /p:Configuration=Release /t:Rebuild /m`、`vstest.console.exe`，再加上 `factory wpf-check`。`nuget`、`msbuild`、`vstest` 只在 Windows 上执行；在 Linux 或 macOS 上这些门禁会说明需要 Windows runner，而不是报一条看不懂的找不到命令。Windows CI 模板在 `template/workflows/wpf-netfx472-windows.yml`。
 
-内置技能：`skills/lang-csharp`、`lang-cpp`、`lang-java`、`lang-python`、`ui-web`、`ui-wpf`。目标仓库 `.claude/skills/<name>/SKILL.md` 优先于工厂同名技能。没有 `package.json` 脚本时，`factory init` 会按识别到的语言写入 `dotnet`、`cmake`、`mvn` / `gradle` 或 `pytest` 门禁。
+内置技能：`skills/lang-csharp`、`lang-cpp`、`lang-java`、`lang-python`、`ui-web`、`ui-wpf`、`engineering-guardrails`、`security-and-reliability`。目标仓库 `.claude/skills/<name>/SKILL.md` 优先于工厂同名技能。没有 `package.json` 脚本时，`factory init` 会按识别到的语言写入 `dotnet`、`cmake`、`mvn` / `gradle` 或 `pytest` 门禁。`engineering-guardrails` 只在源码没有命中更具体技能时进入上下文；`security-and-reliability` 跟着接口、数据和 SQL 路径走。`.factory/routes.yml` 可以改这些 glob。
 
 ## 在浏览器里操作
 
@@ -115,7 +122,7 @@ npm run ui -- --repo /path/to/splitbill
 - **运行环境**：工作流路由、git worktree、`ports.json`、并发池。
 - **调度与记忆**：例程和教训。可以填模拟时间，触发 `routines tick`。
 - **项目配置**：阶段技能、领域技能，以及当前工单按路径命中的上下文。
-- **规范与设计**：C#、C++、Java、Python 和 Web / WPF 技能，仓库 `.factory/routes.yml` 合并后的路由，团队经验的新增和导入，设计包里的验收、契约和参考图，以及对仓库或粘贴片段运行 WPF 静态检查。
+- **规范与设计**：C#、C++、Java、Python 和 Web / WPF 技能，工程红线技能和可筛选的十二维评审清单，仓库 `.factory/routes.yml` 合并后的路由，团队经验的新增和导入，设计包里的验收、契约和参考图，以及对仓库或粘贴片段运行工程红线检查和 WPF 静态检查。
 - 一键把演示工单 03、02、05、06 跑一遍。跑完后流水线列表里能同时看到进入评审、被拒绝和待批准。已经不在收件箱的工单不会被重置。
 
 `merge` 没有旁路。自动合并在类型和运行器里都是 `false`。

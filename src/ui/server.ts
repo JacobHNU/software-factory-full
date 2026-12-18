@@ -7,6 +7,7 @@ import { importIssues } from "../issues.ts";
 import { packageRoot } from "../root.ts";
 import { addLesson, importLessonMarkdown } from "../standards.ts";
 import { extractUnionResCatalog } from "../wpf/catalog.ts";
+import { checkGuardrails, checkGuardrailsSnippet } from "../guardrails/check.ts";
 import { checkWpf, checkWpfSnippet } from "../wpf/check.ts";
 import { tickRoutines } from "../scheduler.ts";
 import { resumeEnvironmentServers, stopHealthServers } from "../release.ts";
@@ -244,6 +245,25 @@ async function route(repo: string, managedDemo: boolean, req: http.IncomingMessa
       message: `已提取 ${catalog.entries.length} 个 UnionRes 键。`,
       catalog,
     });
+    send(res, packed.status, packed.body);
+    return;
+  }
+  if (pathname === "/api/guardrails/check") {
+    const snippet = stringField(body, "snippet") ?? "";
+    const filename = stringField(body, "filename") ?? "";
+    const repoPath = stringField(body, "repoPath")?.trim();
+    let guardrails;
+    if (snippet.trim()) {
+      guardrails = checkGuardrailsSnippet({ filename, source: snippet });
+    } else {
+      const target = repoPath ? path.resolve(repoPath) : repo;
+      if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new Error("仓库路径不存在。");
+      guardrails = checkGuardrails(target);
+    }
+    const message = guardrails.ok
+      ? `工程红线通过。${guardrails.note}`
+      : `工程红线未通过。${guardrails.note}`;
+    const packed = snapshotBody(repo, managedDemo, { ok: guardrails.ok, message, guardrails });
     send(res, packed.status, packed.body);
     return;
   }

@@ -11,6 +11,8 @@ Read this file, then the one skill the current stage and the changed paths requi
 - `workflows/` — bug, docs, and protected-refusal
 - `skills/` — stage skills and domain skills
 - `template/checklists/stages.json` — items required before a stage can advance
+- `template/checklists/engineering-review.json` — 12-dimension review checklist
+- `src/guardrails/` — static redlines (`factory guardrails-check`)
 
 ## Stop
 
